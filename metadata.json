@@ -1,0 +1,6 @@
+{
+  "name": "VeriScope",
+  "description": "Real-time DICM cyber-physical threat dashboard and Orchidland ground operations network analysis app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

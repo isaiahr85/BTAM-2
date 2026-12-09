@@ -1,0 +1,181 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSector(s) {
+      return s in ['ports', 'telecom', 'grid', 'water', 'governance', 'cognitive', 'cyber'];
+    }
+
+    function isValidSeverity(s) {
+      return s in ['CRITICAL', 'WARNING', 'CAUTION', 'INFO', 'NORMAL'];
+    }
+
+    function isValidAgentArchetype(a) {
+      return a in ['AI-SRX-AG', 'AI-GDV-AG', 'AI-AUT-AG', 'HUM-OPR-AG', 'DRONE-FCE-AG', 'SIGINT-AG', 'HYBRID'];
+    }
+
+    function isValidSnaSignature(sig) {
+      return sig in ['HIGH_DEGREE_TRAP', 'LOW_DEGREE_HIGH_BETWEENNESS', 'HIGH_CLOSENESS', 'HIGH_EIGENVECTOR'];
+    }
+
+    function isValidMitigationStatus(st) {
+      return st in ['OPEN', 'CONTAINED', 'MITIGATED'];
+    }
+
+    function isValidThreatRecord(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             isValidSector(data.sector) &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             (!('summary' in data) || (data.summary is string && data.summary.size() <= 600)) &&
+             isValidSeverity(data.severity) &&
+             isValidAgentArchetype(data.agentArchetype) &&
+             isValidSnaSignature(data.snaSignature) &&
+             (!('indicators' in data) || (
+               data.indicators is list &&
+               data.indicators.size() <= 25 &&
+               (data.indicators.size() == 0 || data.indicators[0] is string)
+             )) &&
+             isValidMitigationStatus(data.mitigationStatus) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidCaseStatus(st) {
+      return st in ['OPEN', 'CORROBORATED', 'ARCHIVED'];
+    }
+
+    function isValidCaseDossier(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.caseNumber is string && data.caseNumber.size() >= 3 && data.caseNumber.size() <= 40 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+             isValidSector(data.sector) &&
+             isValidCaseStatus(data.status) &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1200)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/threats/{threatId} {
+      allow get: if isOwner(userId) && isValidId(threatId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(threatId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'sector', 'title', 'severity',
+                         'agentArchetype', 'snaSignature', 'mitigationStatus',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'sector', 'title', 'summary', 'severity',
+                         'agentArchetype', 'snaSignature', 'indicators',
+                         'mitigationStatus', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidThreatRecord(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(threatId) &&
+                       isValidThreatRecord(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().mitigationStatus != 'MITIGATED' &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'summary', 'severity', 'agentArchetype',
+                           'snaSignature', 'indicators', 'mitigationStatus', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(threatId);
+    }
+
+    match /users/{userId}/cases/{caseId} {
+      allow get: if isOwner(userId) && isValidId(caseId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(caseId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'caseNumber', 'title', 'sector', 'status',
+                         'latitude', 'longitude', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'caseNumber', 'title', 'sector', 'status',
+                         'latitude', 'longitude', 'notes', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCaseDossier(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(caseId) &&
+                       isValidCaseDossier(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().caseNumber == existing().caseNumber &&
+                       existing().status != 'ARCHIVED' &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'sector', 'status', 'latitude', 'longitude', 'notes', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(caseId);
+    }
+
+    // Zero-Collection Anonymous Bystander Intake:
+    // All anonymous writes go exclusively through the Cloud Function edge relay (Admin SDK).
+    match /anonymous_bystander_reports/{receiptHash} {
+      allow create, delete: if false;
+
+      allow read, update: if isSignedIn()
+        && request.auth.token.role in ['BTAM_ANALYST', 'BTAM_TEAM_LEAD']
+        && receiptHash.matches('^[a-f0-9]{64}$');
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn()
+          && request.auth.token.role in ['BTAM_ANALYST', 'BTAM_TEAM_LEAD'];
+        allow create: if isSignedIn()
+          && request.auth.token.role in ['BTAM_ANALYST', 'BTAM_TEAM_LEAD']
+          && incoming().keys().hasAll(['fromBtamTeam', 'body', 'coarseTimestampEpochMs'])
+          && incoming().keys().hasOnly(['fromBtamTeam', 'body', 'coarseTimestampEpochMs'])
+          && incoming().fromBtamTeam == true
+          && incoming().body is string
+          && incoming().body.size() >= 2
+          && incoming().body.size() <= 2500
+          && incoming().coarseTimestampEpochMs is number;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

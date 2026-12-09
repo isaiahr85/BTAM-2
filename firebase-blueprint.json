@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "ThreatRecord": {
+      "title": "ThreatRecord",
+      "description": "User-scoped operational threat record for one of the 7 critical infrastructure and DICM sectors.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the record owner."
+        },
+        "sector": {
+          "type": "string",
+          "enum": ["ports", "telecom", "grid", "water", "governance", "cognitive", "cyber"],
+          "description": "Operational threat domain key."
+        },
+        "title": {
+          "type": "string",
+          "description": "Concise threat headline (3-120 chars)."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Detailed operational context or Orchidland field observation (0-600 chars)."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["CRITICAL", "WARNING", "CAUTION", "INFO", "NORMAL"],
+          "description": "Situational awareness severity level."
+        },
+        "agentArchetype": {
+          "type": "string",
+          "enum": ["AI-SRX-AG", "AI-GDV-AG", "AI-AUT-AG", "HUM-OPR-AG", "DRONE-FCE-AG", "SIGINT-AG", "HYBRID"],
+          "description": "DICM task agent classification."
+        },
+        "snaSignature": {
+          "type": "string",
+          "enum": ["HIGH_DEGREE_TRAP", "LOW_DEGREE_HIGH_BETWEENNESS", "HIGH_CLOSENESS", "HIGH_EIGENVECTOR"],
+          "description": "Social Network Analysis centrality signature."
+        },
+        "indicators": {
+          "type": "array",
+          "description": "Bounded list (max 25) of observable IOCs, TMK parcels, proxy blocks, or RF signatures."
+        },
+        "mitigationStatus": {
+          "type": "string",
+          "enum": ["OPEN", "CONTAINED", "MITIGATED"],
+          "description": "Current NIST/Joint Targeting mitigation status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "sector",
+        "title",
+        "severity",
+        "agentArchetype",
+        "snaSignature",
+        "mitigationStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CaseDossierRecord": {
+      "title": "CaseDossierRecord",
+      "description": "User-scoped forensic and geospatial intelligence case dossier.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the dossier owner."
+        },
+        "caseNumber": {
+          "type": "string",
+          "description": "Human-readable case identifier (3-40 chars)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Dossier title (3-140 chars)."
+        },
+        "sector": {
+          "type": "string",
+          "enum": ["ports", "telecom", "grid", "water", "governance", "cognitive", "cyber"],
+          "description": "Primary operational sector."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "CORROBORATED", "ARCHIVED"],
+          "description": "Verification status."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "WGS84 latitude (-90..90)."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "WGS84 longitude (-180..180)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Analytical summary and chain-of-custody notes (0-1200 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "caseNumber",
+        "title",
+        "sector",
+        "status",
+        "latitude",
+        "longitude",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/threats/{threatId}": {
+      "schema": {
+        "$ref": "#/entities/ThreatRecord"
+      },
+      "description": "Per-user real-time threat records across the 7 infrastructure/DICM sectors."
+    },
+    "/users/{userId}/cases/{caseId}": {
+      "schema": {
+        "$ref": "#/entities/CaseDossierRecord"
+      },
+      "description": "Per-user forensic & geospatial case dossiers."
+    }
+  }
+}

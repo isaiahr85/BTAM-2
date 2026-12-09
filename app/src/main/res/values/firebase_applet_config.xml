@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-veriscop-650cbf14-20d2-404e-a34d-ac5a72a341d6</string>
+    <string name="recaptcha_site_key" translatable="false">6LcHwkIuAAAAAAyD4i9H49jYc6INrvNv9l4Jxwhz</string>
+</resources>

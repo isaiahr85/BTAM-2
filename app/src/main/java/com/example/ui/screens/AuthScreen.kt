@@ -1,0 +1,255 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.model.EmblemWheelMode
+import com.example.model.IslandRole
+import com.example.ui.AuthHelper
+import com.example.ui.AuthResultState
+import com.example.ui.components.VeriScopeEmblemWheel
+import kotlinx.coroutines.launch
+
+@Composable
+fun AuthScreen(
+  activeRole: IslandRole = IslandRole.COMMUNITY_MEDIATOR,
+  onSelectRole: (IslandRole) -> Unit = {},
+  initialStatusMessage: String? = null,
+  onOpenAnonymousBystanderReport: () -> Unit = {},
+  onOpenDisclosures: () -> Unit = {},
+  onSignedInSuccess: () -> Unit,
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var isSigningIn by remember { mutableStateOf(false) }
+  var statusMessage by remember(initialStatusMessage) { mutableStateOf(initialStatusMessage) }
+  var localRole by remember(activeRole) { mutableStateOf(activeRole) }
+
+  fun handleSelectRole(role: IslandRole) {
+    localRole = role
+    onSelectRole(role)
+  }
+
+  fun launchGoogleSignIn() {
+    if (isSigningIn) return
+    isSigningIn = true
+    statusMessage = null
+    scope.launch {
+      when (val res = AuthHelper.signInWithGoogle(context)) {
+        AuthResultState.SignedIn -> onSignedInSuccess()
+        AuthResultState.Cancelled -> {
+          statusMessage = "Sign-in cancelled. Tap below whenever ready."
+        }
+        AuthResultState.NoSavedCredentials -> {
+          statusMessage = "No Google account found on this device. Add a Google account in device Settings to sync your workspace."
+        }
+        is AuthResultState.Error -> {
+          statusMessage = res.message
+        }
+      }
+      isSigningIn = false
+    }
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(MaterialTheme.colorScheme.background)
+      .windowInsetsPadding(WindowInsets.safeDrawing),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      modifier = Modifier
+        .widthIn(max = 560.dp)
+        .fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 18.dp, vertical = 18.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      // Crisp Centered Brand Wordmark above Starting Role Wheel
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Text(
+          text = stringResource(R.string.app_name).uppercase(),
+          style = MaterialTheme.typography.headlineMedium,
+          fontWeight = FontWeight.ExtraBold,
+          letterSpacing = 1.2.sp,
+          color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+          text = "Mālama Hawaiʻi Island · Community Safety & Prevention Network",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = TextAlign.Center,
+        )
+      }
+
+      // Starting App Wheel: Large Circular Roundtable Emblem for Role Selection & Login
+      VeriScopeEmblemWheel(
+        activeRole = localRole,
+        wheelMode = EmblemWheelMode.ROLE_SELECTOR,
+        isLoginMode = true,
+        onSelectRole = { handleSelectRole(it) },
+        onSelectMode = {},
+        onSelectSitemapSpoke = {},
+        onCenterEmblemClick = { launchGoogleSignIn() },
+        modifier = Modifier.testTag("auth_emblem_wheel"),
+      )
+
+      if (!statusMessage.isNullOrBlank()) {
+        Surface(
+          color = MaterialTheme.colorScheme.secondaryContainer,
+          shape = RoundedCornerShape(12.dp),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = statusMessage.orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(12.dp),
+          )
+        }
+      }
+
+      // Primary Google Sign-In CTA dynamically tailored to the selected roundtable role
+      Button(
+        onClick = { launchGoogleSignIn() },
+        enabled = !isSigningIn,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = localRole.tone.badgeTint,
+          contentColor = androidx.compose.ui.graphics.Color.White,
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(54.dp)
+          .clip(RoundedCornerShape(14.dp))
+          .testTag("google_sign_in_button"),
+      ) {
+        if (isSigningIn) {
+          CircularProgressIndicator(
+            modifier = Modifier.size(20.dp),
+            strokeWidth = 2.dp,
+            color = androidx.compose.ui.graphics.Color.White,
+          )
+          Spacer(Modifier.width(10.dp))
+          Text("Authenticating as ${localRole.shortLabel}...")
+        } else {
+          Icon(
+            imageVector = Icons.Filled.AccountCircle,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+          )
+          Spacer(Modifier.width(8.dp))
+          Text(
+            text = "Continue as ${localRole.shortLabel} · Google Sign-In",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+          )
+        }
+      }
+
+      // Unauthenticated Anonymous Bystander entry — zero sign-in, zero identity collected
+      OutlinedButton(
+        onClick = onOpenAnonymousBystanderReport,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 50.dp)
+          .testTag("open_anonymous_bystander_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Filled.PrivacyTip,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+          text = "Report a Concern Anonymously (Zero Data Collected)",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.SemiBold,
+          textAlign = TextAlign.Center,
+        )
+      }
+
+      TextButton(
+        onClick = onOpenDisclosures,
+        modifier = Modifier
+          .heightIn(min = 48.dp)
+          .testTag("auth_open_disclosures_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Filled.Gavel,
+          contentDescription = null,
+          modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+          text = stringResource(R.string.open_disclosures_cta),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
+
+      Text(
+        text = "You can switch roles or open the full Sitemap Wheel anytime from the circular emblem.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+      )
+    }
+  }
+}

@@ -1,0 +1,779 @@
+This `com.veriscope.bystander` module implements the **Anonymous Bystander** role with a code-enforced **Policy of Non-Information Collection** for **VeriScope**, integrating directly with your `com.veriscope.btam` assessment cycle and `VeriScopeTheme` UI. It aligns with U.S. Secret Service NTAC bystander reporting guidance—supporting low-threshold reporting, immediate emergency triage, and anonymous two-way follow-up without requiring the reporter to sign in or disclose their identity.
+
+| Component | File | Privacy & Policy Enforcement |
+| --- | --- | --- |
+| **Role & Policy Contract** | `AnonymousBystanderPolicy.kt` | Defines the `ANONYMOUS_BYSTANDER` role with compile-time and runtime prohibitions on auth tokens, device IDs, GPS, analytics, IP logging, and local report caching. |
+| **Sanitizer & Receipt Crypto** | `ZeroCollectionSanitizer.kt` | Strips JPEG EXIF/GPS metadata (`APP1`–`APP15`/`COM`), coarse-buckets timestamps, optionally redacts accidental reporter PII, and mints a zero-knowledge two-way follow-up token (SHA-256 hash stored remotely; raw phrase stays only with the user). |
+| **Isolated Intake Gateway** | `AnonymousBystanderGateway.kt` | Write-only submission pipeline that strips identifying headers, refuses authenticated sessions, wipes sensitive char buffers after send, and maps intake into `com.veriscope.btam.AuthorizedReport`. |
+| **Bystander UI** | `AnonymousBystanderScreen.kt` | Unauthenticated Compose M3 flow with a visible Non-Information Collection guarantee, NTAC emergency triage bypass, concern-type selector, and one-time two-way receipt viewer. |
+
+---
+
+### 1. Role Definition & Non-Information Collection Policy (`AnonymousBystanderPolicy.kt`)
+
+```kotlin
+package com.veriscope.bystander
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Explicit VeriScope role definition enforcing a strict Zero-Collection posture
+ * for unauthenticated bystander reporters.
+ */
+@Serializable
+enum class VeriScopeRole {
+    ANONYMOUS_BYSTANDER,
+    BTAM_ANALYST,
+    BTAM_TEAM_LEAD
+}
+
+/**
+ * Immutable policy contract attached to every Anonymous Bystander session.
+ * All collection toggles are hardcoded to false and verified before any network dispatch.
+ */
+@Serializable
+data class NonInformationCollectionPolicy(
+    val role: VeriScopeRole = VeriScopeRole.ANONYMOUS_BYSTANDER,
+    val requireAuthentication: Boolean = false,
+    val collectAccountUidOrEmail: Boolean = false,
+    val collectDeviceIdentifiers: Boolean = false,     // No Android ID, SSAID, IMEI, Advertising ID
+    val collectIpOrNetworkHeaders: Boolean = false,    // Strip X-Forwarded-For, custom User-Agent
+    val collectReporterLocation: Boolean = false,      // GPS / Network location sensors disabled
+    val collectAnalyticsOrCrashTelemetry: Boolean = false,
+    val persistReportLocallyOnDevice: Boolean = false, // Zero Room/SharedPrefs/File history
+    val stripAttachmentMetadata: Boolean = true,       // Mandatory EXIF / GPS removal
+    val coarseTimestampBucketMinutes: Int = 60         // Reduces timing-correlation risk
+) {
+    /**
+     * Runtime invariant check executed before transmission. Throws if any prohibited
+     * collection capability is ever enabled for the Anonymous Bystander role.
+     */
+    fun enforceStrictCompliance() {
+        require(role == VeriScopeRole.ANONYMOUS_BYSTANDER) {
+            "NonInformationCollectionPolicy applies exclusively to ANONYMOUS_BYSTANDER."
+        }
+        check(
+            !requireAuthentication &&
+                !collectAccountUidOrEmail &&
+                !collectDeviceIdentifiers &&
+                !collectIpOrNetworkHeaders &&
+                !collectReporterLocation &&
+                !collectAnalyticsOrCrashTelemetry &&
+                !persistReportLocallyOnDevice &&
+                stripAttachmentMetadata
+        ) {
+            "Policy Violation: Attempted to enable prohibited information collection for ANONYMOUS_BYSTANDER."
+        }
+    }
+}
+
+/**
+ * Ephemeral, in-memory-only session object. Holds no Firebase Auth UID, no device ID,
+ * and no persistent session cookie.
+ */
+class AnonymousBystanderSession(
+    val policy: NonInformationCollectionPolicy = NonInformationCollectionPolicy()
+) {
+    val authUid: String? = null
+    val deviceFingerprint: String? = null
+    val telemetryActive: Boolean = false
+
+    init {
+        policy.enforceStrictCompliance()
+    }
+}
+
+@Serializable
+enum class BystanderConcernCategory(val label: String, val isObjectivelyConcerning: Boolean) {
+    BEHAVIOR_CHANGE("Sudden behavior change or distress", false),
+    FIXATION_OR_GRIEVANCE("Fixation on grievance or retaliation", false),
+    HARASSMENT_OR_STALKING("Bullying, harassment, or stalking", true),
+    THREATENING_COMMUNICATION("Direct or veiled threatening statements", true),
+    WEAPON_OR_VIOLENCE_CONCERN("Weapons access or violent intent", true),
+    SELF_HARM_OR_CRISIS("Expressions of despair or self-harm", true)
+}
+
+/**
+ * Strictly scoped payload allowed to leave the device.
+ * Contains ONLY incident details voluntarily entered by the bystander—zero reporter fields.
+ */
+@Serializable
+data class ZeroCollectionBystanderPayload(
+    val receiptHashSha256: String,                // One-way hash for anonymous two-way follow-up
+    val coarseSubmittedEpochMs: Long,             // Rounded to nearest hour bucket
+    val concernCategory: BystanderConcernCategory,
+    val isEmergencyImminent: Boolean,
+    val incidentDescription: String,
+    val voluntarilyMentionedLocation: String?,    // Free-text incident site (never device GPS)
+    val sanitizedAttachmentsBase64: List<String> = emptyList(),
+    val policyAttestationVersion: String = "VERISCOPE-ZERO-COLLECT-1.0"
+)
+
+@Serializable
+data class TwoWayAnonymousMessage(
+    val messageId: String,
+    val fromBtamTeam: Boolean,
+    val body: String,
+    val coarseTimestampEpochMs: Long
+)
+
+```
+
+---
+
+### 2. Metadata Stripper, PII Guard & Zero-Knowledge Follow-Up Tokens (`ZeroCollectionSanitizer.kt`)
+
+```kotlin
+package com.veriscope.bystander
+
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+
+data class EphemeralReceiptCredentials(
+    val rawPassphraseForUserOnly: String, // Displayed once to bystander; never transmitted or stored
+    val sha256HashForServer: String       // Transmitted with report to enable anonymous two-way replies
+)
+
+object ZeroCollectionSanitizer {
+
+    private val secureRandom = SecureRandom()
+    private val emailRegex = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+    private val phoneRegex = Regex("\\b(?:\\+?1[-.\\s]?)?(?:\\(?\\d{3}\\)?[-.\\s]?)\\d{3}[-.\\s]?\\d{4}\\b")
+
+    /**
+     * Generates a 128-bit cryptographic receipt code so the bystander can check
+     * for BTAM follow-up questions without ever creating an account or disclosing identity.
+     */
+    fun generateAnonymousReceipt(): EphemeralReceiptCredentials {
+        val bytes = ByteArray(16)
+        secureRandom.nextBytes(bytes)
+        val rawCode = bytes.joinToString("") { "%02X".format(it) }
+            .chunked(4)
+            .joinToString("-") // e.g., A4F1-90BC-22D8-7E11-...
+
+        return EphemeralReceiptCredentials(
+            rawPassphraseForUserOnly = rawCode,
+            sha256HashForServer = sha256Hex(rawCode)
+        )
+    }
+
+    fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(input.trim().uppercase().toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Rounds submission time down to a coarse bucket (default: 60 minutes)
+     * to reduce network/clock timing correlation against the reporter.
+     */
+    fun quantizeTimestamp(epochMs: Long, bucketMinutes: Int): Long {
+        val bucketMs = bucketMinutes.coerceAtLeast(15) * 60_000L
+        return (epochMs / bucketMs) * bucketMs
+    }
+
+    /**
+     * Optional safety scrub to strip accidental self-identifying email addresses or
+     * phone numbers if the bystander enables "Auto-Scrub Contact Info".
+     */
+    fun scrubAccidentalContactInfo(text: String, enabled: Boolean): String {
+        if (!enabled) return text.trim()
+        return text
+            .replace(emailRegex, "[REDACTED-EMAIL]")
+            .replace(phoneRegex, "[REDACTED-PHONE]")
+            .trim()
+    }
+
+    /**
+     * Pure-Kotlin JPEG metadata stripper. Removes EXIF/XMP/GPS (APP1), ICC/custom APP2-APP15,
+     * and COM comment segments before any image leaves the device.
+     * Non-JPEG payloads are rejected to prevent unstripped metadata leakage.
+     */
+    fun stripJpegMetadata(rawBytes: ByteArray): ByteArray {
+        require(rawBytes.size >= 4 && rawBytes[0] == 0xFF.toByte() && rawBytes[1] == 0xD8.toByte()) {
+            "Only JPEG attachments are permitted under strict EXIF-stripping policy."
+        }
+
+        val out = ByteArrayOutputStream(rawBytes.size)
+        out.write(0xFF)
+        out.write(0xD8) // SOI
+
+        var pos = 2
+        while (pos + 1 < rawBytes.size) {
+            if (rawBytes[pos] != 0xFF.toByte()) break
+            while (pos < rawBytes.size && rawBytes[pos] == 0xFF.toByte()) pos++
+            if (pos >= rawBytes.size) break
+
+            val marker = rawBytes[pos].toInt() and 0xFF
+            pos++
+
+            // Start of Scan (0xDA) or End of Image (0xD9): copy remainder verbatim
+            if (marker == 0xDA || marker == 0xD9) {
+                out.write(0xFF)
+                out.write(marker)
+                out.write(rawBytes, pos, rawBytes.size - pos)
+                break
+            }
+
+            // Standalone restart markers have no length field
+            if (marker in 0xD0..0xD7 || marker == 0x01) {
+                out.write(0xFF)
+                out.write(marker)
+                continue
+            }
+
+            if (pos + 1 >= rawBytes.size) break
+            val segLen = ((rawBytes[pos].toInt() and 0xFF) shl 8) or (rawBytes[pos + 1].toInt() and 0xFF)
+            if (segLen < 2 || pos + segLen > rawBytes.size) break
+
+            val isMetadataSegment = (marker in 0xE1..0xEF) || marker == 0xFE // APP1..APP15, COM
+            if (!isMetadataSegment) {
+                out.write(0xFF)
+                out.write(marker)
+                out.write(rawBytes, pos, segLen)
+            }
+            pos += segLen
+        }
+        return out.toByteArray()
+    }
+
+    fun encodeSanitizedAttachment(jpegBytes: ByteArray): String =
+        Base64.getEncoder().encodeToString(stripJpegMetadata(jpegBytes))
+}
+
+```
+
+---
+
+### 3. Write-Only Zero-Collection Gateway & BTAM Bridge (`AnonymousBystanderGateway.kt`)
+
+```kotlin
+package com.veriscope.bystander
+
+import com.veriscope.btam.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Transport interface implemented with an unauthenticated, header-stripped HTTP/Relay
+ * or write-only Firestore intake endpoint that disables IP logging and user auth.
+ */
+interface ZeroCollectionTransport {
+    /**
+     * MUST NOT attach Authorization headers, Firebase Auth tokens, Instance IDs,
+     * App Check user identifiers, or device User-Agent strings.
+     */
+    suspend fun dispatchAnonymousReport(
+        payload: ZeroCollectionBystanderPayload,
+        strippedHeaders: Map<String, String>
+    )
+
+    suspend fun fetchTwoWayReplies(
+        receiptHashSha256: String,
+        strippedHeaders: Map<String, String>
+    ): List<TwoWayAnonymousMessage>
+
+    suspend fun sendTwoWayReply(
+        receiptHashSha256: String,
+        sanitizedMessage: String,
+        coarseTimestampEpochMs: Long,
+        strippedHeaders: Map<String, String>
+    )
+}
+
+data class AnonymousSubmissionResult(
+    val receiptPassphrase: String,
+    val coarseSubmittedEpochMs: Long,
+    val routedToEmergencyGuidance: Boolean
+)
+
+class AnonymousBystanderGateway(
+    private val transport: ZeroCollectionTransport
+) {
+    // Fixed, generic header set to avoid device/OS fingerprinting
+    private val anonymizedHeaders = mapOf(
+        "Content-Type" to "application/json",
+        "User-Agent" to "VeriScope-Anonymous-Intake/1.0",
+        "Cache-Control" to "no-store",
+        "DNT" to "1"
+    )
+
+    /**
+     * Submits a bystander report under strict Non-Information Collection enforcement,
+     * writing nothing to local storage and zeroing sensitive buffers on completion.
+     */
+    suspend fun submitReport(
+        session: AnonymousBystanderSession,
+        category: BystanderConcernCategory,
+        isEmergencyImminent: Boolean,
+        rawDescription: CharArray,
+        voluntaryLocationText: String?,
+        rawJpegAttachments: List<ByteArray> = emptyList(),
+        autoScrubContactInfo: Boolean = true
+    ): AnonymousSubmissionResult = withContext(Dispatchers.IO) {
+        // 1. Enforce zero-collection invariants before touching payload
+        session.policy.enforceStrictCompliance()
+        check(session.authUid == null && session.deviceFingerprint == null && !session.telemetryActive) {
+            "Refusing submission: session contains non-anonymous state."
+        }
+
+        val receipt = ZeroCollectionSanitizer.generateAnonymousReceipt()
+        val coarseTime = ZeroCollectionSanitizer.quantizeTimestamp(
+            epochMs = System.currentTimeMillis(),
+            bucketMinutes = session.policy.coarseTimestampBucketMinutes
+        )
+
+        try {
+            val cleanedText = ZeroCollectionSanitizer.scrubAccidentalContactInfo(
+                text = String(rawDescription),
+                enabled = autoScrubContactInfo
+            )
+            require(cleanedText.length >= 10) {
+                "Please include enough observable detail for the BTAM team to assess safety."
+            }
+
+            val strippedImages = rawJpegAttachments.map {
+                ZeroCollectionSanitizer.encodeSanitizedAttachment(it)
+            }
+
+            val payload = ZeroCollectionBystanderPayload(
+                receiptHashSha256 = receipt.sha256HashForServer,
+                coarseSubmittedEpochMs = coarseTime,
+                concernCategory = category,
+                isEmergencyImminent = isEmergencyImminent,
+                incidentDescription = cleanedText,
+                voluntarilyMentionedLocation = voluntaryLocationText?.trim()?.takeIf { it.isNotEmpty() },
+                sanitizedAttachmentsBase64 = strippedImages
+            )
+
+            transport.dispatchAnonymousReport(payload, anonymizedHeaders)
+
+            AnonymousSubmissionResult(
+                receiptPassphrase = receipt.rawPassphraseForUserOnly,
+                coarseSubmittedEpochMs = coarseTime,
+                routedToEmergencyGuidance = isEmergencyImminent
+            )
+        } finally {
+            // Wipe sensitive in-memory input buffer immediately
+            rawDescription.fill('\u0000')
+        }
+    }
+
+    suspend fun checkFollowUpMessages(
+        session: AnonymousBystanderSession,
+        userReceiptPassphrase: String
+    ): List<TwoWayAnonymousMessage> = withContext(Dispatchers.IO) {
+        session.policy.enforceStrictCompliance()
+        val hash = ZeroCollectionSanitizer.sha256Hex(userReceiptPassphrase)
+        transport.fetchTwoWayReplies(hash, anonymizedHeaders)
+    }
+
+    suspend fun postAnonymousFollowUp(
+        session: AnonymousBystanderSession,
+        userReceiptPassphrase: String,
+        messageText: String,
+        autoScrubContactInfo: Boolean = true
+    ) = withContext(Dispatchers.IO) {
+        session.policy.enforceStrictCompliance()
+        val hash = ZeroCollectionSanitizer.sha256Hex(userReceiptPassphrase)
+        val cleaned = ZeroCollectionSanitizer.scrubAccidentalContactInfo(messageText, autoScrubContactInfo)
+        val coarseTime = ZeroCollectionSanitizer.quantizeTimestamp(
+            System.currentTimeMillis(),
+            session.policy.coarseTimestampBucketMinutes
+        )
+        transport.sendTwoWayReply(hash, cleaned, coarseTime, anonymizedHeaders)
+    }
+}
+
+/**
+ * Server/BTAM-side mapper converting an incoming zero-collection bystander submission
+ * into VeriScope's BTAM Section X AuthorizedReport without any reporter identity fields.
+ */
+fun ZeroCollectionBystanderPayload.toBtamAuthorizedReport(): AuthorizedReport =
+    AuthorizedReport(
+        sourceType = AuthorizedSourceType.ORGANIZATIONAL_REPORTING_CHANNEL,
+        systemDomain = SystemDomain.SUPERVISORS_AND_COWORKERS,
+        platform = "VeriScope Anonymous Bystander Portal",
+        spaceType = CommunicationSpace.CLOSED_OR_PRIVATE,
+        timestampEpochMs = coarseSubmittedEpochMs,
+        rawContent = incidentDescription,
+        legalAuthorityRef = "VOLUNTARY_ANONYMOUS_BYSTANDER_ZERO_COLLECTION",
+        evaluation = BtamEvidenceEvaluation(
+            contextNotes = buildString {
+                append("Category: ${concernCategory.label}.")
+                voluntarilyMentionedLocation?.let { append(" Voluntary site ref: $it.") }
+                append(" Reporter identity not collected per policy.")
+            },
+            corroborationCount = 0, // Pending BTAM team corroboration across systems
+            credibilityScore = 0.5, // Neutral baseline until BTAM Step 4 triage
+            behavioralSignificance = if (concernCategory.isObjectivelyConcerning) 0.8 else 0.55
+        ),
+        isImminentThreatToLife = isEmergencyImminent
+    )
+
+```
+
+---
+
+### 4. Anonymous Bystander Screen (`AnonymousBystanderScreen.kt`)
+
+```kotlin
+package com.veriscope.bystander
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.veriscope.ui.components.HeroPaletteVariant
+import com.veriscope.ui.components.MountainWaveHero
+import com.veriscope.ui.theme.LocalVeriScopePalette
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun AnonymousBystanderScreen(
+    gateway: AnonymousBystanderGateway,
+    onCallEmergencyServices: () -> Unit,
+    onExitWithoutSaving: () -> Unit
+) {
+    val palette = LocalVeriScopePalette.current
+    val scope = rememberCoroutineScope()
+    val session = remember { AnonymousBystanderSession() }
+
+    var selectedCategory by remember { mutableStateOf(BystanderConcernCategory.BEHAVIOR_CHANGE) }
+    var isImminentEmergency by remember { mutableStateOf(false) }
+    var description by remember { mutableStateOf("") }
+    var voluntaryLocation by remember { mutableStateOf("") }
+    var autoScrubPii by remember { mutableStateOf(true) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var submissionResult by remember { mutableStateOf<AnonymousSubmissionResult?>(null) }
+
+    // Two-way anonymous follow-up state
+    var checkReceiptInput by remember { mutableStateOf("") }
+    var followUpMessages by remember { mutableStateOf<List<TwoWayAnonymousMessage>>(emptyList()) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Anonymous Bystander Report") },
+                actions = {
+                    TextButton(onClick = onExitWithoutSaving) {
+                        Text("Close")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 12.dp)
+        ) {
+            // 1. Hero + Non-Information Collection Guarantee
+            item {
+                MountainWaveHero(
+                    variant = HeroPaletteVariant.SAGE,
+                    eyebrow = "Role: Anonymous Bystander • No Sign-In",
+                    title = "Zero-Collection Safety Report",
+                    subtitle = "No login, no GPS, no device ID, no IP logging, no analytics, and zero local history stored on your device."
+                )
+            }
+
+            // 2. Explicit Policy Verification Card
+            item {
+                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "ACTIVE POLICY: NON-INFORMATION COLLECTION",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.sageHeroStart,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "• Reporter identity, email, phone, and account tokens are never requested or sent.\n" +
+                                "• GPS/location sensors and analytics SDKs are disabled in this role.\n" +
+                                "• Image EXIF/GPS tags are stripped locally; timestamps are rounded to the hour.\n" +
+                                "• Nothing you type is saved to device storage after submission.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+
+            // 3. NTAC Emergency Triage Gate
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = palette.alertCoral.copy(alpha = 0.14f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Is someone in immediate danger right now?",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.alertCoral,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = isImminentEmergency,
+                                onCheckedChange = { isImminentEmergency = it }
+                            )
+                        }
+                        if (isImminentEmergency) {
+                            Text(
+                                text = "Imminent threats require immediate emergency response rather than standard BTAM intake.",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Button(
+                                onClick = onCallEmergencyServices,
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.alertCoral),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Call 911 / Emergency Security Now")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Concern Category Chips
+            item {
+                Text("What did you observe?", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BystanderConcernCategory.entries.forEach { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(cat.label) }
+                        )
+                    }
+                }
+            }
+
+            // 5. Observable Details (Zero Reporter Fields)
+            item {
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Observable behavior or concern (do not include your own name)") },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                OutlinedTextField(
+                    value = voluntaryLocation,
+                    onValueChange = { voluntaryLocation = it },
+                    label = { Text("Optional: Workplace or site name (GPS is NEVER collected)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Auto-scrub accidental emails & phone numbers",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = autoScrubPii, onCheckedChange = { autoScrubPii = it })
+                }
+            }
+
+            errorMessage?.let { err ->
+                item {
+                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            // 6. Submit Button
+            item {
+                Button(
+                    enabled = !isSubmitting && description.trim().length >= 10,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    onClick = {
+                        scope.launch {
+                            isSubmitting = true
+                            errorMessage = null
+                            val chars = description.toCharArray()
+                            runCatching {
+                                gateway.submitReport(
+                                    session = session,
+                                    category = selectedCategory,
+                                    isEmergencyImminent = isImminentEmergency,
+                                    rawDescription = chars,
+                                    voluntaryLocationText = voluntaryLocation,
+                                    autoScrubContactInfo = autoScrubPii
+                                )
+                            }.onSuccess { result ->
+                                submissionResult = result
+                                description = ""
+                                voluntaryLocation = ""
+                            }.onFailure { ex ->
+                                errorMessage = ex.message ?: "Unable to submit report."
+                            }
+                            isSubmitting = false
+                        }
+                    }
+                ) {
+                    Text(if (isSubmitting) "Submitting Anonymously..." else "Submit Anonymous Report")
+                }
+            }
+
+            // 7. Anonymous Two-Way Follow-Up Lookup (Receipt Code Only)
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                Text("Anonymous Two-Way Follow-Up", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Enter a prior receipt code to view questions from the BTAM team without revealing your identity.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = checkReceiptInput,
+                        onValueChange = { checkReceiptInput = it },
+                        placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalButton(
+                        enabled = checkReceiptInput.isNotBlank(),
+                        onClick = {
+                            scope.launch {
+                                followUpMessages = runCatching {
+                                    gateway.checkFollowUpMessages(session, checkReceiptInput)
+                                }.getOrDefault(emptyList())
+                            }
+                        }
+                    ) {
+                        Text("Check")
+                    }
+                }
+                followUpMessages.forEach { msg ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = if (msg.fromBtamTeam) "BTAM Team" else "You (Anonymous)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(msg.body, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // One-Time Receipt Code Dialog (Not Saved to Device)
+    submissionResult?.let { result ->
+        AlertDialog(
+            onDismissRequest = { submissionResult = null },
+            title = { Text("Report Submitted Anonymously") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "No identifying information was collected or saved on this device. " +
+                            "Write down this one-time receipt code if you want to check for anonymous follow-up questions:"
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = result.receiptPassphrase,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { submissionResult = null }) {
+                    Text("I Saved It — Clear Screen")
+                }
+            }
+        )
+    }
+}
+
+```
+
+---
+
+### 5. Backend Rules & `AuthScreen` Entry Point
+
+Add an unauthenticated write-only rule block in Firestore (keeping your existing threat/casebook rules untouched) so bystander reports cannot be enumerated or linked to a Firebase Auth UID:
+
+```javascript
+// Firestore Security Rules addition for write-only Anonymous Bystander intake
+match /anonymous_bystander_reports/{receiptHash} {
+  // Allow unauthenticated write-only intake; forbid reporter identity fields
+  allow create: if request.auth == null
+    && request.resource.data.receiptHashSha256 == receiptHash
+    && !('uid' in request.resource.data)
+    && !('email' in request.resource.data)
+    && !('ipAddress' in request.resource.data)
+    && !('deviceId' in request.resource.data);
+
+  // Bystander can never list reports; only BTAM analysts read via server/admin role
+  allow read, update, delete: if false;
+}
+
+```
+
+Then expose the role directly on `AuthScreen` (below the Google Sign-In button) so a bystander never has to authenticate:
+
+```kotlin
+OutlinedButton(
+    onClick = onOpenAnonymousBystanderReport,
+    shape = RoundedCornerShape(14.dp),
+    modifier = Modifier.fillMaxWidth().height(50.dp)
+) {
+    Text("Report a Concern Anonymously (Zero Data Collected)")
+}
+
+```
+
+Would you like me to implement the **concrete HTTP/Cloud Function relay** for `ZeroCollectionTransport` (which also strips client IP addresses at the edge proxy before writing to Firestore)?

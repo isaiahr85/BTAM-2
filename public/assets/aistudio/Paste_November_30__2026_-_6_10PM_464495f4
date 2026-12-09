@@ -1,0 +1,493 @@
+Identified Task Agents and Their Operational Assignments
+This section synthesizes the various roles and positions discussed throughout the document, detailing their inferred assignments within the context of hostile operational networks and their mitigation.
+Section 1: Methodologies for Deconstructing the Adversary's Operational Blueprint
+Intelligence Analysts:
+Assignment: Reverse Mission Analysis (deducing adversary tasks), reconstructing Adversary Courses of Action (COAs), conducting Center of Gravity (COG) analysis, applying deconstruction frameworks (SWOT, PESTLE, BSC, OKRs) to adversary plans, and performing Intelligence Preparation of the Battlefield (IPB) and Operational Intelligence (OI).
+Inferred Roles: Strategic Planner, Threat Analyst, Intelligence Deconstructor.
+Strategic Planners:
+Assignment: Utilizing MDMP as an analytical lens, conducting COG analysis for strategic planning, and applying deconstruction frameworks to understand adversary intent.
+Inferred Roles: Adversary Strategic Assessor, Counter-Planning Specialist.
+National Security Decision-Makers:
+Assignment: Utilizing the unified methodology to proactively disrupt and neutralize threats, and understanding the strategic implications of COG analysis.
+Inferred Roles: Strategic Authority, Policy Setter.
+Section 2: Identification and Profiling of Operational Task Agents
+AI-Driven Agents:
+Simple Reflex / Task-Solving Agents:
+Assignment: Executing specific, narrowly defined, rule-based tasks (e.g., data sorting, basic FAQ responses, simple automation).
+Inferred Roles: Automated Process Executor, Basic Bot.
+Model-Based / Goal-Driven Agents:
+Assignment: Maintaining an internal model of the environment, making decisions to achieve predefined goals (e.g., optimization, scheduling, basic diagnostics, personalized recommendations).
+Inferred Roles: Adaptive Automation System, Goal-Oriented Bot.
+Autonomous / Agentic AI:
+Assignment: Pursuing complex, multi-step objectives with minimal human intervention, performing task decomposition, planning, learning from outcomes, utilizing external tools and APIs (e.g., complex workflows, open-ended research, coordinating other agents).
+Inferred Roles: Advanced Autonomous System, Strategic AI Agent.
+Human Agents (HUMINT):
+Definition and Roles:
+Assignment: Executing parts of an operational plan, intelligence collection, building relationships for influence, conducting psychological operations, carrying out direct action, diplomatic reporting, espionage, clandestine reporting, special reconnaissance.
+Inferred Roles: Intelligence Operative, Clandestine Source, Influence Agent, Direct Action Specialist.
+Actors and Stakeholders (General):
+Assignment: Providing support, resources, or legitimacy to the adversary's operation. Prioritized based on power and interest.
+Inferred Roles: Key Players (high power/high interest), Context Setters (high power/low interest), Subjects (low power/high interest), Crowd (low power/low interest).
+Section 3: Correlation Network Analysis for Identifying Critical Nodes
+Intelligence Analysts:
+Assignment: Transforming dissected plans and identified actors into network models, defining nodes and links, applying quantitative centrality measures (Degree, Betweenness, Closeness, Eigenvector, PageRank), interpreting numerical scores to identify correlative nodes and vulnerabilities, and understanding network topology.
+Inferred Roles: Network Scientist, Data Analyst, Critical Node Identifier.
+Section 4: Real-Time Intelligence Integration and Dynamic Network Visualization
+Intelligence Analysts (Real-Time Focus):
+Assignment: Architecting real-time intelligence fusion processes, ingesting multi-source data (OSINT, SOCMINT, SIGINT, COMINT, HUMINT, DARKINT), automated processing and entity resolution, continuously refining network models, recalculating SNA metrics, using network visualization techniques (node-link diagrams, adjacency matrices, geospatial/temporal views), and utilizing analysis and visualization tools (Gephi, NetworkX, Maltego, Palantir Gotham, Linkurious, ArcGIS).
+Inferred Roles: Real-Time Intelligence Fusion Specialist, Network Modeler, Visualization Expert.
+Section 5: A Structured Framework for Operational Mitigation
+Commander:
+Assignment: Defining end state and objectives, making decisions on targets and force assignment.
+Inferred Roles: Operational Decision-Maker, Strategic Leader.
+Operational Planners:
+Assignment: Analyzing and targeting (identifying critical nodes), developing disruption, deception, neutralization, and influence tactics, conducting capabilities analysis against prioritized targets, detailed mission planning, and assessing the effects of mitigation actions.
+Inferred Roles: Mitigation Strategist, Targeting Officer, Effects-Based Planner.
+Friendly Forces / Assigned Units:
+Assignment: Executing specific mitigation missions as directed (e.g., cyberattacks, electronic warfare, PSYOP, HUMINT operations, kinetic strikes, arrests, interdiction).
+Inferred Roles: Execution Teams, Mission Specialists.
+Intelligence Analysts (Assessment Focus):
+Assignment: Monitoring and predicting adversary network changes, detecting effects of friendly actions, assessing the impact of mitigation actions, and feeding results back into the cycle for adaptation.
+Inferred Roles: Battle Damage Assessor, Adaptive Intelligence Loop Specialist.
+
+A Unified Framework for the Dissection, Analysis, and Mitigation of Hostile Operational Networks
+
+
+Executive Summary
+
+This document establishes a comprehensive, multi-domain framework for the analysis and counteraction of complex hostile operations in real time. Titled the "Dissect, Identify, Correlate, Mitigate" (DICM) cycle, this framework provides a structured, repeatable process for intelligence and security practitioners to move from the deconstruction of an adversary's strategic plan to the precise, data-driven mitigation of its operational components. The purpose of this framework is to equip senior intelligence analysts, strategic planners, cybersecurity threat intelligence leaders, and national security decision-makers with a unified methodology to proactively disrupt and neutralize threats.
+The methodology presented herein synthesizes proven doctrines and modern analytical techniques from disparate fields into a single, cohesive intelligence process. It leverages military strategic planning doctrine, including the Military Decision-Making Process (MDMP) and Center of Gravity (COG) Analysis, to systematically deconstruct an adversary's operational blueprint. It integrates contemporary actor analysis, providing a taxonomy for both artificial intelligence (AI) and human agents (HUMINT). The analytical core of the framework is built upon advanced network science, employing Social Network Analysis (SNA) and quantitative centrality measures to identify critical vulnerabilities within the operational structure. Finally, it operationalizes these analytical findings through a mitigation framework adapted from established cybersecurity risk management principles, such as the National Institute of Standards and Technology (NIST) Cybersecurity Framework, and executed via the disciplined structure of the Joint Targeting Cycle.
+A key finding of this framework is its ability to move beyond intuitive or reactive countermeasures. By quantitatively identifying an operational network's most critical "correlative nodes"—those actors, resources, or tasks whose compromise would have a disproportionate impact on the adversary's mission—mitigation efforts can be targeted with surgical precision. This approach enables a strategic shift from a posture of reactive defense to one of proactive operational disruption, allowing friendly forces to seize and maintain the initiative in a dynamic and contested environment.
+
+Section 1: Methodologies for Deconstructing the Adversary's Operational Blueprint
+
+The initial and most critical phase in countering any hostile operation is to achieve a comprehensive understanding of the adversary's plan. A plan is not a monolithic entity but a complex system of interconnected objectives, assumptions, tasks, and dependencies. A structured deconstruction of this system is the foundational step required to identify the specific actions that must be mitigated and the agents responsible for their execution. This section outlines a multi-faceted approach to reverse-engineering an adversary's operational blueprint, combining military doctrine with strategic analysis frameworks to create a detailed and actionable understanding of their intent and methodology.
+
+1.1. The Military Decision-Making Process (MDMP) as an Analytical Lens
+
+The Military Decision-Making Process (MDMP) is a proven, systematic methodology used by military commanders and staffs for planning operations.1 While designed for friendly planning, its logical structure can be inverted to serve as a powerful analytical tool for deconstructing a perceived adversary plan. By systematically working through the MDMP from the adversary's perspective, an analyst can reverse-engineer their operational logic, anticipate their actions, and identify the fundamental tasks that constitute their mission. This process transforms the abstract problem of "countering a plan" into the concrete task of "disrupting a specific list of actions."
+
+1.1.1. Reverse Mission Analysis: Deducing Adversary Tasks
+
+Mission Analysis is the most critical step of the MDMP, as it defines the problem and sets the foundation for all subsequent planning.2 When applied in reverse, it becomes the primary mechanism for identifying the adversary's core tasks. The process begins with the receipt of the adversary's perceived mission, derived from intelligence reporting and analysis of their strategic goals.3 The analyst then proceeds through a four-step process to deduce the adversary's mission-essential tasks 3:
+Analyze Higher Mission: The analyst must understand the mission and intent of the adversary's leadership at least two levels up. This provides the strategic context ("the why") that drives the operational-level action.3
+Identify Specified Tasks: These are tasks explicitly assigned to the adversary unit or group. They are typically found in captured documents, communications intercepts, or derived from overt statements of intent.4
+Identify Implied Tasks: These are tasks that are not explicitly stated but must be performed to accomplish the specified tasks or the overall mission. Deducing implied tasks requires a thorough understanding of the operational environment and the adversary's doctrine. For example, a specified task to "seize key infrastructure" implies tasks such as "conduct reconnaissance of targets," "secure lines of communication," and "establish logistical support".4
+Identify Mission-Essential Tasks: From the combined list of specified and implied tasks, the analyst identifies the mission-essential tasks. These are the tasks that absolutely must be accomplished to achieve the adversary's overall mission success. This prioritized list of tasks forms the basis for all further analysis, as these are the actions that will be assigned to specific "task agents".4
+This reverse mission analysis provides a concrete and prioritized list of the actions the adversary must take. This list serves as the critical bridge connecting the abstract concept of the adversary's plan to the tangible network of agents who will execute it.
+
+1.1.2. Reconstructing Adversary Courses of Action (COAs)
+
+Once the adversary's essential tasks are identified, the next step is to reconstruct their likely Courses of Action (COAs). A COA describes how the adversary intends to accomplish their mission by sequencing tasks in time and space.3 An adversary will typically develop multiple COAs, often including a "most likely" and a "most dangerous" option. By developing these potential COAs, analysts can anticipate the adversary's operational flow, decision points, potential branches (contingencies), and sequels (follow-on missions).2
+Each reconstructed COA must be evaluated against criteria of feasibility, acceptability, and suitability from the adversary's perspective.2 This analysis provides a temporal and logical structure to the adversary's plan, allowing for the anticipation of their movements and the identification of critical junctures where the operation is most vulnerable to disruption.
+
+1.2. Center of Gravity (COG) Analysis: Identifying the Core of the Operation
+
+Center of Gravity (COG) analysis is a cornerstone of military strategic thought, originating with Carl von Clausewitz, who defined the COG as "the hub of all power and movement, on which everything depends".6 The COG is the adversary's primary source of strength, balance, or stability that is necessary to conduct operations. The identification and analysis of the adversary's COG is the crucial first step in strategic planning, as its neutralization or degradation is the most direct path to victory.8 Misidentifying the enemy's COG can lead to a misapplication of resources and potential strategic failure.8
+While traditionally applied to an adversary's military forces, COG analysis is equally applicable to the plan itself. The COG of an operation may be a physical entity, such as a key command and control node, or an intangible factor, such as the cohesion of an alliance, the morale of a population, or the credibility of a disinformation campaign.8 Identifying this core element provides a central hypothesis against which the network analysis in subsequent sections can be tested and focused.
+A structured methodology for COG analysis, integrating modern doctrinal approaches, involves the examination of three critical factors 6:
+Critical Capabilities: These are the primary abilities considered essential for the adversary to accomplish their objective. They are what the COG does and are best expressed as verbs (e.g., "project combat power," "disseminate propaganda," "conduct cyberattacks").
+Critical Requirements: These are the essential conditions, resources, and means that the COG requires to employ its critical capability. They are what the COG needs to function. This can include tangible assets (e.g., specific weapon systems, funding streams, server infrastructure) and intangible factors (e.g., skilled personnel, political will, popular support).
+Critical Vulnerabilities: These are the critical requirements, or components thereof, that are deficient or vulnerable to neutralization, interdiction, or attack in a manner that will degrade the COG's critical capability.6
+By analyzing the plan through this lens, analysts can identify the operation's linchpin. For example, the strategic COG of a complex terrorist plot might be its external funding source. The operational network analysis detailed later may reveal a different, operational-level COG, such as a single bomb-maker. A comprehensive mitigation strategy must account for both. The strategic COG provides a target for high-level disruption (e.g., financial sanctions), while the operational COG provides a target for tactical interdiction. Understanding both is essential for a multi-layered and resilient counter-operational plan.
+
+1.3. Deconstruction Frameworks for Strategic and Operational Plans
+
+While MDMP and COG analysis provide a robust, military-centric methodology, adversaries may operate using different strategic paradigms, particularly in the corporate or non-state actor domains. Adapting established business strategy frameworks allows analysts to deconstruct these plans by reverse-engineering their underlying logic and objectives.
+SWOT and PESTLE Analysis: A SWOT analysis requires the analyst to assess the adversary's plan in terms of its internal Strengths and Weaknesses, and the external Opportunities and Threats it faces.9 Similarly, a PESTLE analysis examines the Political, Economic, Sociological, Technological, Legal, and Environmental factors that shape the adversary's operational context.10 Conducting these analyses from the adversary's perspective provides a comprehensive understanding of the internal and external drivers and constraints influencing their strategic choices.
+Balanced Scorecard (BSC) and Objectives and Key Results (OKRs): These frameworks are used by organizations to translate high-level strategy into concrete, measurable actions. By attempting to reconstruct an adversary's potential BSC or OKRs, an analyst can create a clear, hierarchical model of their operational plan.9 This process involves hypothesizing their overarching Objectives (the "what"), the Key Results or Measures they would use to track success (the "how much"), and the specific Initiatives or Strategies they would undertake to achieve them (the "how").9 This method directly translates the adversary's high-level vision into the granular, operational tasks that form the basis of the network analysis.
+
+1.4. Intelligence Analysis of the Operational Environment
+
+No plan is executed in a vacuum. A thorough and continuous analysis of the operational environment is required to understand the context in which the adversary's plan will unfold and to identify factors that may influence its execution.
+Intelligence Preparation of the Battlefield (IPB): IPB is a systematic, continuous process of analyzing the threat and the environment in a specific geographic area.2 It is a core component of Mission Analysis and is critical for understanding the adversary's capabilities, doctrine, and likely COAs. It also involves a detailed analysis of the terrain, weather, and civil considerations that will affect both adversary and friendly operations.2
+Operational Intelligence (OI): Modern OI complements traditional IPB by focusing on the collection and analysis of real-time data from ongoing operations.13 By monitoring data streams from various sources, OI systems can identify emerging trends, detect anomalies, and provide predictive insights into the operational environment.13 This allows for a dynamic understanding of the adversary's activities, enabling analysts to validate or refute hypotheses about their plan in near-real time and to identify unforeseen risks or opportunities.15
+
+Section 2: Identification and Profiling of Operational Task Agents
+
+Following the deconstruction of the adversary's plan into a discrete set of essential tasks, the next phase of the framework is to identify and profile the agents responsible for executing these tasks. The term "task agent" encompasses a wide spectrum of actors, from simple automated software to highly trained human operatives. A precise understanding of an agent's type, capabilities, and motivations is a prerequisite for developing effective mitigation strategies, as the vulnerabilities of a rule-based AI bot are fundamentally different from those of a clandestine human source. This section provides a comprehensive taxonomy of task agents and outlines analytical frameworks for assessing their roles, capabilities, and intentions within the broader operational ecosystem.
+
+2.1. A Taxonomy of Task Agents
+
+A precise classification of task agents is necessary to apply the correct analytical techniques and to tailor subsequent mitigation efforts. Agents can be broadly categorized into two families: AI-driven agents and human agents.16
+
+2.1.1. AI-Driven Agents
+
+The proliferation of artificial intelligence has introduced a new class of operational actor. These agents vary significantly in autonomy, learning capability, and sophistication.16
+Simple Reflex / Task-Solving Agents: These are the most basic form of AI agent, designed to execute a specific, narrowly defined task using a predefined set of rules or algorithms.19 They operate on a simple condition-action basis (e.g., "if X occurs, then do Y") and do not maintain an internal model of the world or learn from past interactions.21 Their operational signature is highly predictable and repetitive. Examples include basic chatbots that handle FAQs or automated scripts that perform data sorting.19
+Model-Based / Goal-Driven Agents: These agents represent a step up in complexity. They maintain an internal model of their environment and can make decisions to achieve a specific, predefined goal.20 Unlike simple reflex agents, they can adapt to dynamic environments and may leverage machine learning to improve performance within a set domain.16 Their behavior is more flexible but still constrained by their programming and objectives. Examples include AI trading bots or smart assistants like Siri and Alexa.20
+Autonomous / Agentic AI: This is the most advanced and operationally significant category of AI agent. These systems exhibit a high degree of autonomy, capable of pursuing complex, multi-step objectives with minimal human intervention.18 Key characteristics include the ability to perform task decomposition (breaking a large goal into smaller subtasks), planning, learning from outcomes, and utilizing external tools and APIs to interact with their environment.21 These agents can operate independently, collaborate with other agents, and adapt their strategies based on real-time data, making them powerful and unpredictable operational actors.18
+
+2.1.2. Human Agents (HUMINT)
+
+Human Intelligence (HUMINT) is intelligence derived from information collected and provided by human sources.26 These human agents remain indispensable for tasks requiring nuance, interpersonal skills, and the ability to operate in ambiguous or unstructured environments—capabilities that current AI agents lack.17
+Definition and Roles: Human agents are individuals tasked with executing parts of an operational plan. Their roles can range from overt functions, such as diplomatic reporting by accredited officials, to clandestine activities like espionage, clandestine reporting, and special reconnaissance conducted by trained operatives, access agents, or recruited informants.17
+Tasking and Function: Human agents are tasked based on their access, placement, and skills. Their functions can include intelligence collection, building relationships to gain influence, conducting psychological operations, or carrying out direct action.17 Their defining characteristic is the ability to leverage interpersonal communication, build rapport and trust, assess character and motivation, and solve problems creatively in dynamic situations.17
+The following table provides a comparative summary of these agent archetypes, linking their characteristics to operational indicators and vulnerabilities. This serves as a practical guide for analysts to classify observed activities and begin formulating mitigation approaches.
+Table 1: Comparative Analysis of Task Agent Archetypes
+
+Agent Type
+Core Characteristics
+Typical Tasks
+Operational Signature
+Primary Vulnerabilities
+Simple Reflex AI
+Low autonomy, rule-based, no learning, predictable output 19
+Repetitive, structured actions: data sorting, basic FAQ responses, simple automation 19
+High-volume, consistent, and identical patterns of activity; lacks adaptability to unexpected inputs.
+Brittle; susceptible to disruption of predefined rules, malformed data inputs, or channel interruption.
+Goal-Driven AI
+Medium autonomy, model-based, learns within a set domain, adaptive decision-making 16
+Optimization, scheduling, basic diagnostics, personalized recommendations 16
+Adaptive but predictable behavior within known parameters; pursues a clear objective.
+Goal manipulation (deception), data poisoning to corrupt its world model, exploiting domain limitations.
+Autonomous AI
+High autonomy, continuous learning, task decomposition, tool use, proactive 16
+Complex, multi-step workflows; open-ended research; coordinating other agents; achieving strategic objectives 22
+Novel and emergent behavior; uses multiple tools/platforms; can appear human-like in interaction patterns.
+Exploiting utility function, resource constraints (API access, compute), complex deception, corrupting long-term memory.
+Human Operative
+Full autonomy, creative, intuitive, emotionally intelligent, builds trust 17
+Clandestine collection, recruitment, influence operations, direct action, strategic analysis 17
+Ambiguous and unstructured activity; relies on interpersonal relationships; difficult to detect via technical means alone.
+Psychological manipulation, coercion, recruitment (counter-espionage), physical surveillance, social engineering.
+
+
+2.2. Actor and Stakeholder Analysis Frameworks
+
+An adversary's operation does not consist solely of active task agents. It relies on a wider ecosystem of actors and stakeholders who may provide support, resources, or legitimacy, even without direct involvement in task execution.10 Identifying these peripheral but potentially critical players is essential for understanding the operation's full support structure and expanding the surface area for mitigation.
+Actor Identification and Mapping: The initial step is to brainstorm a comprehensive list of all individuals, groups, and organizations connected to or involved in the project.28 This process should be broad, including those with varying levels of power and interest.28 An actor map provides a visual depiction of this ecosystem, illustrating the key players and their relationships to each other and to the central issue.27 While sometimes used interchangeably with "stakeholder map," the term "actor map" is more inclusive, as it can account for influential entities that may not have a direct "stake" in the outcome but still wield power over it.27
+Prioritization using the Power/Interest Grid: Once identified, actors must be prioritized to focus analytical resources. The Power/Interest Grid is a classic technique that categorizes stakeholders into four quadrants based on their level of power (influence over the operation) and interest (degree to which they are affected by or care about the outcome).10 This categorization directly informs an engagement or mitigation strategy:
+High Power / High Interest (Key Players): Must be managed closely. These are often the primary task agents or their direct commanders.
+High Power / Low Interest (Context Setters): Must be kept satisfied. These actors have the power to disrupt the operation but are not actively engaged. They represent potential points of leverage (e.g., a service provider whose platform is being used).
+Low Power / High Interest (Subjects): Must be kept informed. These actors are heavily invested but have little influence. They can be valuable sources of intelligence.
+Low Power / Low Interest (Crowd): Require minimal monitoring.
+The Salience Model: For a more nuanced prioritization, the Salience Model assesses actors based on three attributes: Power (ability to influence), Legitimacy (the rightful claim of their involvement), and Urgency (the immediacy of their demands).31 Actors possessing all three attributes ("Definitive Stakeholders") require the most attention, while those with only one or two present different risk and opportunity profiles.32
+
+2.3. Assessing Actor Capabilities and Intentions
+
+After identifying and prioritizing key actors, a deeper analysis of their specific capabilities and intentions is required. This is a fundamental intelligence function that moves from identifying who is involved to understanding what they can do and why they are doing it.33
+Capability Assessment: This is an evaluation of an actor's ability to perform its function within the operation. It involves analyzing their available resources (financial, technical, human), skills and expertise, access to information and infrastructure, and formal or informal authority.33 For an AI agent, this assessment would focus on its underlying model, its training data, its access to APIs and external tools, and its computational resources.25 For a human agent, it would involve evaluating their training, experience, placement within a target organization, and support network.17
+Intent Analysis: Assessing an actor's intentions—their goals, motivations, and likely course of action—is significantly more challenging than assessing their capabilities. It requires moving beyond observable actions to infer underlying psychological and strategic drivers.
+Positions, Interests, and Needs (PIN) Framework: This tool helps analysts differentiate between an actor's publicly stated Position ("what we say we want"), their underlying Interests ("what we think is required to meet our needs"), and their fundamental Needs (the core goals they are pursuing for survival or success).33 Understanding an actor's true interests and needs, rather than just their stated position, can reveal avenues for influence or predict their "red lines".36
+Proximal Intent / Distal Intent (PIDI) Framework: This cognitive framework helps dissect the layers of intentionality behind a specific action. Proximal intent refers to the actor's conscious awareness and control while performing the physical action itself (the means). Distal intent refers to the actor's awareness of the broader aim or goal of that action (the end).37 Analyzing actions through this lens can help determine the level of an actor's culpability and understanding of their role in the larger operation. For an AI agent, its intent is ultimately derived from its programmed goals and the utility function it seeks to maximize.24
+
+Section 3: Correlation Network Analysis for Identifying Critical Nodes
+
+This section constitutes the analytical core of the DICM framework. It details the methodology for transforming the dissected operational plan and the identified actors into a formal network model. By applying quantitative techniques from Social Network Analysis (SNA), it is possible to move beyond subjective assessment and empirically identify the most critical components of the adversary's operation. These components, termed "correlative nodes," represent the key vulnerabilities and centers of influence within the network. Their identification is the primary objective of this phase, as it enables the precise and efficient targeting of mitigation efforts.
+
+3.1. Fundamentals of Correlation and Social Network Analysis (SNA)
+
+The foundation of this analytical approach lies in representing the adversary's operation as a network. In network science, a network (or graph) is a collection of nodes (or vertices) connected by links (or edges).38 This structure provides a powerful model for understanding complex systems of relationships.
+Correlation Networks and Intelligence: In a correlation network, each node represents a variable, and the links between them represent a statistical correlation or relationship.38 For intelligence analysis, this concept is fundamental. Judgments about how events, people, and resources are correlated are essential for understanding cause and effect and for predicting adversary behavior.41 SNA provides the formal methodology to map, measure, and visualize these relationships.42
+Modeling the Operation as a Network: The deconstruction of the plan from Section 1 and the identification of actors from Section 2 provide the raw data for building the network model. The process involves:
+Defining Nodes: Nodes in the network can represent any relevant entity within the operation. This includes, but is not limited to:
+Actors: Both human and AI task agents, as well as other key stakeholders.
+Resources: Critical assets such as funding sources, servers, communication devices, or physical locations.
+Tasks: The mission-essential tasks identified during the plan deconstruction.
+Information: Key pieces of intelligence, code repositories, or propaganda messages.
+Defining Links (Edges): Links represent the relationships or flows between nodes. The nature of the link is critical for the analysis and can represent:
+Communication: Phone calls, emails, messages on social media or encrypted platforms.
+Command and Control: Formal or informal lines of authority.
+Financial Flow: Transactions between accounts or individuals.
+Logical Dependency: The relationship between a task and the agent assigned to it, or between a task and a required resource.
+Social Relationships: Friendship, kinship, or co-membership in an organization.
+This process transforms disparate data points into a unified, analyzable structure—a visual map of the entire operation that allows an investigator to see complex webs of interconnections that would remain hidden in spreadsheets or reports.44
+
+3.2. Centrality Measures: The Quantitative Toolkit for Finding Correlative Nodes
+
+Once the network is modeled, SNA provides a suite of mathematical algorithms known as centrality measures to quantify the importance of each node. These measures provide an objective, data-driven method for identifying the most influential and structurally critical nodes in the network, moving the analysis from intuition to empirical evidence.45 Each measure defines "importance" in a different way, and using them in combination provides a nuanced understanding of a node's role and function.47
+Degree Centrality: This is the simplest measure, defined as the number of direct connections (degree) a node has.46 A node with high degree centrality is a "hub" and is highly active or connected within its local neighborhood. It is often a good indicator of actors who are heavily involved in the operation or who can quickly connect with their immediate network.39 While useful, high degree does not always equate to being the most critical, as a hub may be easily replaceable if its connections are redundant.49
+Betweenness Centrality: This measure quantifies how often a node lies on the shortest path between two other nodes in the network.48 Nodes with high betweenness centrality act as "brokers," "bridges," or "gatekeepers." They control the flow of information, resources, or influence between different subgroups or clusters that would otherwise be disconnected or only distantly connected.46 The removal of a high-betweenness node can fragment the network, making it a critical vulnerability and a high-value target for disruption.48
+Closeness Centrality: This measure is based on a node's "farness," which is the sum of its shortest distances to all other nodes. Closeness is the reciprocal of farness.39 A node with high closeness centrality can reach all other nodes in the network more quickly than other nodes can.46 These nodes are in a favored position to be efficient "broadcasters," able to disseminate information or commands rapidly throughout the entire network.48 They are often key command-and-control or communication nodes.
+Eigenvector Centrality and PageRank: These are more sophisticated measures of influence that go beyond direct connections. Eigenvector centrality assigns a score to a node based on the principle that connections to high-scoring nodes contribute more to the score of the node in question than equal connections to low-scoring nodes.48 It identifies nodes that are influential because they are connected to other influential nodes. PageRank is a variant of Eigenvector centrality that also considers the direction of links, making it particularly useful for analyzing flows of authority or information.48 Both measures are excellent for identifying true "influencers" whose power may be indirect and not immediately obvious from their number of direct connections.
+The following table summarizes these key centrality measures and translates their mathematical meaning into actionable intelligence implications.
+Table 2: SNA Centrality Metrics and Their Intelligence Implications
+
+Centrality Metric
+Definition
+Intelligence Question it Answers
+Inferred Operational Role
+Implication for Mitigation
+Degree
+Number of direct connections a node has.48
+Who is the most active or "popular"?
+Hub / Workhorse
+Good for surveillance due to high activity. May be a point of overload, but could be redundant.
+Betweenness
+Frequency a node lies on the shortest paths between other nodes.51
+Who controls the flow of information/resources between groups?
+Broker / Gatekeeper
+High-value target for removal or isolation. Its disruption can fragment the network.
+Closeness
+Average shortest path distance from a node to all other nodes.46
+Who can reach everyone else the fastest?
+Broadcaster / Disseminator
+Key node for C2 or propaganda dissemination. Interdiction can slow the entire operation.
+Eigenvector
+A measure of influence based on the importance of a node's neighbors.48
+Who is connected to the most important actors?
+Influencer / Leader
+Identifies strategic leaders or key sources of authority, even if they are not the most "active."
+
+
+3.3. Practical Application: From Metrics to Intelligence
+
+The output of centrality algorithms is a set of numerical scores. The crucial work of the intelligence analyst is to interpret these scores within the operational context to identify the true correlative nodes and vulnerabilities.
+Identifying Functional Roles through Combined Analysis: A single metric is rarely sufficient. By combining metrics, a more sophisticated picture of each node's role emerges:
+High Degree, Low Betweenness: This pattern often indicates a node that is a leader or hub within a single, dense cluster (a "clique") but does not connect to other parts of the network. This is a local leader or workhorse.
+Low Degree, High Betweenness: This is a critical signature. It identifies a node that may have very few direct connections but serves as an essential bridge between two or more otherwise disconnected groups. This actor is a non-redundant broker and represents a significant structural vulnerability.
+High Closeness: This identifies actors who are centrally positioned to efficiently communicate with the entire network, suggesting a role in command, control, or coordination.
+High Eigenvector: This points to actors who may not have the most connections but are linked to other key players, indicating a position of strategic influence or authority.
+Identifying Critical Vulnerabilities and "Correlative Nodes": The analysis must focus on identifying nodes whose compromise or removal would have a disproportionate, cascading negative impact on the network's ability to function.43 A "correlative node" is thus best defined not merely as a node with high centrality, but as a node that exhibits high centrality and low redundancy. A central hub in a dense, resilient mesh network may be less critical than a single, high-betweenness bridge node in a more fragmented structure. The network's overall topology—whether it is centralized (hub-and-spoke) or decentralized (mesh)—provides crucial context. A centralized network is efficient but vulnerable to decapitation by targeting its primary hub. A decentralized network is more resilient, and mitigation may require a strategy of slowly degrading its connectivity by targeting multiple broker nodes over time.
+
+Section 4: Real-Time Intelligence Integration and Dynamic Network Visualization
+
+A static, one-time analysis of an adversary's network provides only a snapshot. Hostile operations are dynamic, adaptive systems that evolve in response to both internal and external pressures. To effectively mitigate such an operation, the analytical framework must incorporate the "in real time" component of the user's query. This requires establishing a continuous process for ingesting, fusing, and analyzing multi-source intelligence to maintain a constantly updated model of the operational network. Furthermore, this complex, time-variant data must be presented through effective visualization techniques that enable analysts and decision-makers to comprehend the network's structure, identify emerging patterns, and make timely, informed decisions.
+
+4.1. Architecting a Real-Time Intelligence Fusion Process
+
+The foundation of a real-time capability is an intelligence architecture designed for continuous data ingestion and analysis. This process moves beyond periodic reporting to a dynamic workflow where the network model is constantly refined as new information becomes available.13
+Multi-Source Data Ingestion: A robust real-time picture requires the fusion of all available intelligence streams (INTs). Each stream provides a different perspective on the adversary's network and activities. Key sources include:
+Open-Source Intelligence (OSINT) and Social Media Intelligence (SOCMINT): The collection and analysis of publicly available information from websites, news media, public records, and social media platforms.55 SOCMINT, a sub-discipline of OSINT, focuses specifically on social media to map relationships, track communications, analyze sentiment, and gather profile information and metadata.58 These sources are invaluable for identifying overt relationships and public-facing activities of actors.
+Signals Intelligence (SIGINT) and Communications Intelligence (COMINT): The interception of electronic signals and communications provides direct evidence of links between actors, communication frequency, and network structure. This is often the most reliable source for mapping the covert backbone of a network.
+Human Intelligence (HUMINT): Reports from human sources provide critical context that technical sources cannot, including information on actors' intentions, motivations, trust levels, and unobserved relationships.26
+Dark Web Intelligence (DARKINT): This involves the monitoring and analysis of hidden and encrypted portions of the internet, such as Tor-based forums and marketplaces.61 DARKINT is essential for uncovering clandestine planning, the sale of illicit goods or data (e.g., compromised credentials, malware), and communication among threat actors seeking anonymity.63
+Automated Processing and Entity Resolution: The volume and velocity of incoming data from these sources make manual processing impossible. The architecture must employ automated tools to perform initial data processing. This includes using Natural Language Processing (NLP) to extract entities (e.g., people, organizations, locations, phone numbers) and relationships from unstructured text (e.g., intelligence reports, social media posts). A critical subsequent step is entity resolution, the process of disambiguating and merging these extracted entities to ensure that, for example, "John Smith," "J. Smith," and a specific phone number all resolve to the same unique node in the network graph.
+This fusion process creates a continuous feedback loop. An action is taken or an event occurs, generating new data across various intelligence channels. This data is ingested, processed, and used to update the network graph. The SNA metrics are then recalculated, revealing how the network's structure has changed and identifying new critical nodes. This allows for a shift from static targeting to dynamic "network shaping," where the goal is not just to remove a node but to observe the network's adaptive response and guide its evolution toward a less effective state.
+
+4.2. Network Visualization Techniques for Operational Planning
+
+Raw network data, consisting of lists of nodes and edges, is unintelligible to the human brain. Effective visualization is the essential bridge between complex data and human insight, enabling analysts to intuitively grasp network structure, identify patterns, and communicate findings to decision-makers.66 The choice of visualization is not merely aesthetic; it is an analytical act that can either reveal or obscure critical information.69
+Node-Link Diagrams: This is the most common and intuitive way to represent a network, with nodes depicted as circles or icons and links as lines connecting them.44 Force-directed layouts are particularly useful algorithms that simulate physical forces (attraction between connected nodes, repulsion between all nodes) to arrange the graph, naturally causing densely connected clusters of nodes to group together and pushing central nodes to more prominent positions.70 Node size, color, and shape can be used to encode attributes, such as mapping a node's size to its betweenness centrality score to visually emphasize its importance.69
+Adjacency Matrices: For very dense or large networks, node-link diagrams can become unreadably cluttered "hairballs".69 An adjacency matrix is an alternative visualization that represents the network as a grid, with nodes listed on both the rows and columns. A colored cell at the intersection of a row and column indicates a link between those two nodes. When the nodes are ordered by cluster or community, this visualization can make the underlying structure of the network, including dense subgroups and structural holes, immediately apparent.69
+Geospatial and Temporal Views: Operations unfold in space and time. Overlaying network data onto a map (geospatial visualization) allows analysts to understand the physical distribution of actors and resources and to identify geographic chokepoints or centers of activity.15 Similarly, visualizing the network on a timeline or using a time-slider (temporal visualization) can reveal patterns of activity, show how the network evolves over time, and identify when different groups communicate or coordinate their actions.67 The combination of who, what, where, and when provides a complete operational picture.
+
+4.3. Tools and Platforms for Network Analysis and Visualization
+
+A variety of software tools are available to support the data fusion, analysis, and visualization required by this framework. The choice of tool depends on the scale of the operation, the technical expertise of the analysts, and budget constraints.
+Open-Source Tools:
+Gephi: A leading open-source platform for network visualization and exploration. It offers a user-friendly interface for importing data, running centrality algorithms, applying layout algorithms, and creating high-quality visualizations. It is an excellent tool for interactive analysis by a dedicated analyst.72
+NetworkX: A Python library for the creation, manipulation, and study of complex networks.73 It provides a vast array of SNA algorithms and is ideal for analysts with programming skills who need to perform custom analyses, automate workflows, or integrate network analysis into larger data processing pipelines.
+Commercial and Government Platforms:
+Maltego: A widely used intelligence platform that excels at data integration and transformation. It allows analysts to pull data from numerous public and private sources (OSINT, social media, threat intelligence feeds) and automatically maps out the relationships between entities in an interactive graph.75
+Palantir Gotham: An enterprise-grade platform used extensively in the intelligence and defense communities. It is designed for fusing massive, heterogeneous datasets into a single coherent data model (often called a "knowledge graph") and provides powerful tools for network analysis, geospatial analysis, and collaborative investigation.
+Linkurious: A commercial tool designed to provide a user-friendly interface for exploring and visualizing data stored in graph databases. It allows analysts to easily query large networks, identify patterns, and share findings through interactive dashboards.73
+ArcGIS: A leading platform for Geographic Information Systems (GIS) that can be used for advanced geospatial network analysis, allowing analysts to visualize infrastructure, track assets in real time, and analyze spatial patterns of activity.15
+
+Section 5: A Structured Framework for Operational Mitigation
+
+The culmination of the analytical effort detailed in the preceding sections is the development and execution of a coherent, effects-based plan to mitigate the adversary's operation. Mitigation, in this context, is not a purely defensive posture aimed at reducing risk. It is the proactive and targeted application of capabilities to disrupt, degrade, neutralize, or otherwise influence the adversary's operational network in order to achieve friendly objectives.78 This section synthesizes the analytical findings into an actionable framework, adapting established cybersecurity and military doctrines to guide the planning, execution, and assessment of counter-network operations.
+
+5.1. Principles of Operational Mitigation
+
+To structure the mitigation effort, this framework adapts the five core functions of the widely adopted NIST Cybersecurity Framework (CSF). Originally designed for defensive cybersecurity risk management, these functions provide a logical and comprehensive lifecycle that can be repurposed for proactive, offensive operations against an adversary's network.80
+The adapted mitigation cycle consists of the following phases:
+Analyze & Target (corresponds to NIST Identify): This phase encompasses the entirety of Sections 1, 2, and 3 of this framework. It involves deconstructing the adversary's plan, identifying and profiling the agents and actors, modeling the operational network, and using SNA to identify and prioritize critical nodes (targets).
+Disrupt & Deceive (corresponds to NIST Protect): This phase involves the implementation of proactive measures designed to degrade the integrity and efficiency of the adversary's network and to mislead its constituent agents. This moves beyond passive defense to actively shaping the operational environment to friendly advantage.
+Monitor & Predict (corresponds to NIST Detect): This phase is the continuous, real-time intelligence function described in Section 4. It involves monitoring the adversary network for changes in structure or behavior, detecting the effects of friendly actions, and predicting the adversary's adaptive responses.
+Neutralize & Influence (corresponds to NIST Respond): This phase involves the execution of specific, authorized actions against the prioritized targets. These actions are designed to have a decisive effect on the adversary's critical capabilities.
+Assess & Adapt (corresponds to NIST Recover): This phase involves conducting an assessment of the effects of the mitigation actions (analogous to military Battle Damage Assessment) and, critically, feeding those results back into the beginning of the cycle. The adversary's network will adapt to any successful mitigation action; this phase ensures that the friendly force adapts in turn, re-analyzing the new network structure and identifying the next set of targets. This creates a persistent, adaptive counter-operational posture.
+
+5.2. A Taxonomy of Mitigation Tactics
+
+The specific mitigation tactics employed will be determined by the nature of the vulnerabilities identified during the analysis. These tactics can be grouped into three broad categories: network-centric, agent-centric, and COG-centric.
+
+5.2.1. Network Disruption Tactics
+
+These tactics focus on degrading the structural integrity of the adversary's network.
+Removal/Isolation: This involves targeting nodes with high betweenness centrality (brokers). By removing or isolating these nodes through technical (e.g., denial-of-service attack) or other means, the connections between different clusters can be severed, fragmenting the network and severely impeding its ability to coordinate complex actions.
+Flooding/Overload: This tactic targets nodes with high degree centrality (hubs). By overwhelming these central actors with excessive information, communication requests, or tasks, their capacity to perform their function can be degraded, creating a bottleneck that slows down a significant portion of the network.
+Link Severing: This focuses on the edges of the network rather than the nodes. It involves disrupting the critical communication channels or resource flows between key nodes. This could involve electronic warfare (jamming), cyberattacks against communication infrastructure, or interdiction of physical supply lines.
+
+5.2.2. Agent-Centric Mitigation Tactics
+
+These tactics are tailored to the specific type of agent identified as a critical node.
+Neutralization: This involves direct action to remove a key agent from the operation. For a critical piece of AI infrastructure (e.g., a command-and-control server), this could mean a cyber or kinetic strike. For a key human operative, this could involve arrest or other forms of interdiction.
+Influence/Recruitment: This is a classic HUMINT function aimed at human agents. It involves using psychological operations (PSYOP), deception, or clandestine approaches to co-opt, manipulate, or recruit a key actor, turning them into a friendly asset or causing them to act in ways detrimental to the adversary's plan.
+Deception/Spoofing: This tactic involves feeding false or manipulated information to key agents—both human and AI—to corrupt their decision-making process.84 For an AI agent, this could take the form of data poisoning to corrupt its learning model or providing deceptive inputs to manipulate its goal-seeking behavior. For a human agent, it involves classic deception techniques to make them believe a falsehood, causing them to misallocate resources or take incorrect actions.87
+
+5.2.3. COG-Centric Mitigation Tactics
+
+These tactics are aimed at the Center of Gravity of the adversary's operation, as identified in Section 1.
+Direct Attack: This involves applying effects directly against the identified COG. If the COG is a physical entity like a headquarters, this could be a kinetic strike. If it is an intangible like "popular will," this could involve a large-scale information operation.
+Indirect Attack: Often, the most effective strategies are indirect.6 Instead of attacking the COG itself, which may be well-defended, this approach targets the critical requirements or critical vulnerabilities upon which the COG depends. By severing the COG from its essential resources, it can be weakened and defeated with less effort and risk than a direct assault.7
+The following matrix provides a playbook for operational planners, linking specific types of identified network vulnerabilities to a menu of potential mitigation tactics.
+Table 3: Operational Mitigation Matrix
+Identified Vulnerability Type
+Disruption Tactics
+Deception Tactics
+Neutralization/Influence Tactics
+Centralized Hub (High Degree)
+Information flooding; Denial-of-Service (DoS) attacks to create a bottleneck.
+Feed distracting but plausible information to consume the hub's resources.
+Direct action (kinetic/cyber) to remove the node; PSYOP to discredit the hub's authority.
+Critical Broker (High Betweenness)
+Network isolation via targeted jamming, cyberattack, or physical interdiction to sever links.
+Pass deceptive messages through the broker to mislead different network segments.
+Prioritized direct action to remove the node; clandestine recruitment to turn the broker into an intelligence asset.
+Key Disseminator (High Closeness)
+Disrupt key communication channels (e.g., C2 servers, broadcast platforms).
+Introduce a false narrative for the disseminator to unknowingly amplify.
+Neutralize the node to halt information flow; influence the node to alter messaging.
+Strategic Leader (High Eigenvector)
+Isolate the leader from their key lieutenants by disrupting their private communication channels.
+Conduct a strategic deception operation to alter the leader's perception of the operational environment.
+Direct action against the leader; targeted influence campaigns to undermine their legitimacy or decision-making.
+Vulnerable Agent (AI)
+Exploit technical vulnerabilities in the agent's software; disrupt its data or API access.
+Data poisoning; goal manipulation by feeding it inputs that lead it to a suboptimal conclusion.
+"Take down" or quarantine the malicious software/server.
+Vulnerable Agent (Human)
+Interdict agent's logistical or financial support; expose their identity to create pressure.
+Use deception scenarios (e.g., false flag operations) to manipulate the agent's actions.
+Arrest/interdiction; recruitment as a double agent; psychological operations to induce defection.
+
+
+5.3. The Joint Targeting Cycle as an Execution Framework
+
+To ensure that mitigation actions are executed in a disciplined, synchronized, and effective manner, this framework adopts the U.S. military's Joint Targeting Cycle as its execution model. This six-phase, iterative process provides a formal structure for translating analytical findings into operational orders and assessing their impact.88
+The six phases are 89:
+Phase 1: End State and Commander's Objectives: This phase defines the ultimate goal of the mitigation effort. The commander provides clear guidance and intent, specifying the desired effects on the adversary network (e.g., "Disrupt adversary C2 in sector X for 24 hours").
+Phase 2: Target Development and Prioritization: The correlative nodes and critical vulnerabilities identified during the SNA and COG analysis are formally nominated as targets. They are vetted, validated, and prioritized based on their importance to the adversary's operation and their alignment with the commander's objectives.
+Phase 3: Capabilities Analysis: In this phase, planners analyze the available friendly capabilities (e.g., cyber, electronic warfare, PSYOP, HUMINT, kinetic strike) against the prioritized targets. The goal is to determine the most appropriate and efficient means to achieve the desired effect on each target, while considering rules of engagement and potential collateral damage.
+Phase 4: Commander's Decision and Force Assignment: The results of the capabilities analysis are presented to the commander, who decides which targets to engage, with which assets, and in what sequence. This decision is formalized, and forces are assigned to execute the missions.
+Phase 5: Mission Planning and Force Execution: The assigned units conduct detailed planning for their specific missions and then execute the operation as directed.
+Phase 6: Assessment: Following execution, an assessment is conducted to determine whether the desired effects on the targets were achieved. This involves collecting intelligence and re-analyzing the adversary network to measure the impact of the friendly actions. The results of this assessment are then fed directly back into Phase 1, initiating the next iteration of the cycle. This continuous loop ensures that the mitigation effort remains adaptive and responsive to the adversary's reactions, preventing the friendly force from falling behind the adversary's own adaptation cycle.
+Table 1: Comparative Analysis of Task Agent Archetypes
+Agent Type
+Core Characteristics
+Typical Tasks
+Operational Signature
+Primary Vulnerabilities
+Cryptographic Identifier
+Simple Reflex AI
+Low autonomy, rule-based, no learning, predictable output 19
+Repetitive, structured actions: data sorting, basic FAQ responses, simple automation 19
+High-volume, consistent, and identical patterns of activity; lacks adaptability to unexpected inputs.
+Brittle; susceptible to disruption of predefined rules, malformed data inputs, or channel interruption.
+AI-SRX-AG
+Goal-Driven AI
+Medium autonomy, model-based, learns within a set domain, adaptive decision-making 16
+Optimization, scheduling, basic diagnostics, personalized recommendations 16
+Adaptive but predictable behavior within known parameters; pursues a clear objective.
+Goal manipulation (deception), data poisoning to corrupt its world model, exploiting domain limitations.
+AI-GDV-AG
+Autonomous AI
+High autonomy, continuous learning, task decomposition, tool use, proactive 16
+Complex, multi-step workflows; open-ended research; coordinating other agents; achieving strategic objectives 22
+Novel and emergent behavior; uses multiple tools/platforms; can appear human-like in interaction patterns.
+Exploiting utility function, resource constraints (API access, compute), complex deception, corrupting long-term memory.
+AI-AUT-AG
+Human Operative
+Full autonomy, creative, intuitive, emotionally intelligent, builds trust 17
+Clandestine collection, recruitment, influence operations, direct action, strategic analysis 17
+Ambiguous and unstructured activity; relies on interpersonal relationships; difficult to detect via technical means alone.
+Psychological manipulation, coercion, recruitment (counter-espionage), physical surveillance, social engineering.
+HUM-OPR-AG
+Drone Force
+Remote or autonomous operation, sensor-equipped, can be weaponized or used for surveillance.
+Reconnaissance, targeted strikes, logistics, electronic warfare, data collection.
+Aerial or ground movement patterns, specific sensor outputs (e.g., radar, optical), control link signals.
+GPS spoofing, jamming control links, cyber-exploitation of flight control systems, physical interdiction.
+DRONE-FCE-AG
+SIGINT Agent
+Specialized in electronic signal interception and analysis.
+Collection of communications, electronic intelligence (ELINT), foreign instrumentation signals intelligence (FISINT).
+Specific frequency usage, data packet analysis, encryption method detection, signal strength.
+Cryptographic vulnerabilities, misdirection of signals, secure communication protocols, exploitation of hardware/software.
+SIGINT-AG
+
+Works cited
+No. 15-06 MDMP MAR 15 - Army University, accessed October 6, 2025, https://armyuniversity.edu/cgsc/cgss/files/15-06_0.pdf
+Military Decision-Making Process (MDMP): 7 Steps | Garmont Tactical, accessed October 6, 2025, https://garmonttactical.com/post/military-decision-making-process-mdmp-7-steps-from-intel-to-action.html
+Mission Analysis, accessed October 6, 2025, https://irp.fas.org/doddir/army/miobc/msnanllp.htm
+Mission Analysis, accessed October 6, 2025, https://irp.fas.org/doddir/army/iobc/msnanlso.htm
+Mission Analysis - NET, accessed October 6, 2025, https://resourcehub01.blob.core.windows.net/training-files/Training%20Materials/020%20STM-UNSO/Ver24/020-120_UNSO%20STM%20Module%203%20Lesson%203.5%20d.pdf
+Center of gravity (military) - Wikipedia, accessed October 6, 2025, https://en.wikipedia.org/wiki/Center_of_gravity_(military)
+Clausewitz & Centres of Gravity Open to Interpretation | Future Forge - Defence, accessed October 6, 2025, https://theforge.defence.gov.au/article/clausewitz-centres-gravity-open-interpretation
+Centers of Gravity and Strategic Planning - Army University Press, accessed October 6, 2025, https://www.armyupress.army.mil/Portals/7/PDF-UA-docs/Metz-Downey-UA.pdf
+8 Strategic Planning Frameworks to Achieve Your Goals | The ..., accessed October 6, 2025, https://www.atlassian.com/work-management/strategic-planning/framework
+Leadership Toolkit Lesson 3: Stakeholder Mapping Analysis, accessed October 6, 2025, https://www.esd.whs.mil/Portals/54/Documents/FOID/Reading%20Room/Other/18-F-0203_Doc_45_DAU_Training_03_01_2021.pdf
+Top 20 Strategic Planning Tools & Frameworks - Mural, accessed October 6, 2025, https://www.mural.co/blog/strategic-planning-tools
+Strategic Planning Methodologies Explained (Beginner Friendly), accessed October 6, 2025, https://www.kippy.cloud/post/strategic-planning-methodologies
+What is Operational Intelligence (OI)? - AWS, accessed October 6, 2025, https://aws.amazon.com/what-is/operational-intelligence/
+What Is Intelligence Analysis? Key Functions and Impact | American Public University, accessed October 6, 2025, https://www.apu.apus.edu/area-of-study/intelligence/resources/what-is-intelligence-analysis/
+Intelligence Operations & Analysis | Intelligence Mapping Using GIS - Esri, accessed October 6, 2025, https://www.esri.com/en-us/industries/homeland-security/solutions/intelligence-operations-analysis
+What is Task-Oriented AI Agent | Insider, accessed October 6, 2025, https://useinsider.com/glossary/task-oriented-ai-agent/
+Intelligence Collection - INTEL.gov, accessed October 6, 2025, https://www.intelligence.gov/careers/explore-careers/intelligence-collection
+What are AI agents? Definition, examples, and types | Google Cloud, accessed October 6, 2025, https://cloud.google.com/discover/what-are-ai-agents
+Types of AI Agents: Task Agents, Autonomous Agents, and Multi ..., accessed October 6, 2025, https://malinian.medium.com/types-of-ai-agents-task-agents-autonomous-agents-and-multi-agent-systems-bdaf07d30b5e
+Task-Solving Agent vs Goal-Driven Agent: Key Differences Explained - Ksolves, accessed October 6, 2025, https://www.ksolves.com/blog/artificial-intelligence/task-solving-agent-vs-goal-driven-agent
+What Are AI Agents? | IBM, accessed October 6, 2025, https://www.ibm.com/think/topics/ai-agents
+What are Task-Driven Autonomous Agents? - BotPenguin, accessed October 6, 2025, https://botpenguin.com/blogs/what-are-task-driven-autonomous-agents
+AI Agents: What They Are and Their Business Impact | BCG, accessed October 6, 2025, https://www.bcg.com/capabilities/artificial-intelligence/ai-agents
+What Are AI Agents? - Oracle, accessed October 6, 2025, https://www.oracle.com/artificial-intelligence/ai-agents/
+What are AI Agents? - Artificial Intelligence - AWS, accessed October 6, 2025, https://aws.amazon.com/what-is/ai-agents/
+Human intelligence (intelligence gathering) - Wikipedia, accessed October 6, 2025, https://en.wikipedia.org/wiki/Human_intelligence_(intelligence_gathering)
+Guide to Actor Mapping | FSG, accessed October 6, 2025, https://www.fsg.org/wp-content/uploads/2021/08/Guide-to-Actor-Mapping.pdf
+Stakeholder mapping techniques and steps for success - Monday.com, accessed October 6, 2025, https://monday.com/blog/project-management/stakeholder-map/
+A Quick and Dirty Guide to Stakeholder Mapping - Lucid Software, accessed October 6, 2025, https://lucid.co/blog/a-guide-to-stakeholder-mapping
+Stakeholder Analysis - EXACT External Wiki, accessed October 6, 2025, https://wikis.ec.europa.eu/display/ExactExternalWiki/Stakeholder+analysis
+Best Stakeholder Mapping Methods: Choose the Right Strategy, accessed October 6, 2025, https://simplystakeholders.com/stakeholder-mapping/
+Stakeholder Analysis: What Is and 3 Techniques To Approach - IMD Business School, accessed October 6, 2025, https://www.imd.org/blog/governance/stakeholder-analysis/
+Lesson 3.5g Actor Evaluation - NET, accessed October 6, 2025, https://resourcehub01.blob.core.windows.net/training-files/Training%20Materials/038%20RTP-MIO/038-029%20MIO%20RTP%20Lesson%203.5g%20Actor%20Evaluation.pdf
+Actor analysis methods and their use for public policy analysts - ResearchGate, accessed October 6, 2025, https://www.researchgate.net/publication/223408712_Actor_analysis_methods_and_their_use_for_public_policy_analysts
+What are AI agents? How they work and how to use them - Zapier, accessed October 6, 2025, https://zapier.com/blog/ai-agent/
+2.1 Actors and Stakeholders - Dragonfly Guide, accessed October 6, 2025, https://docs.dragonflythinking.com/what-do-you-want-to-do/understand-multiple-perspectives/2.1-actors-and-stakeholders
+Observers' motivated sensitivity to stigmatized actors' intent | PLOS One - Research journals, accessed October 6, 2025, https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0306119
+peterlangfelder.com, accessed October 6, 2025, https://peterlangfelder.com/2018/11/25/when-can-correlation-network-analysis-be-useful-and-when-you-are-better-off-not-using-it/#:~:text=To%20set%20the%20terminology%20straight,possibly%20transformed%2C%20among%20the%20variables.
+Networks: Basic Concepts - LSU, accessed October 6, 2025, https://www.lsu.edu/faculty/bratton/networks/closeness.ppt
+A Comprehensive Guide to Correlation Network Graphs - MetwareBio, accessed October 6, 2025, https://www.metwarebio.com/correlation-network-graphs/
+Psychology of Intelligence Analysis - CIA, accessed October 6, 2025, https://www.cia.gov/resources/csi/static/Pyschology-of-Intelligence-Analysis.pdf
+Social Network Analysis: A Systematic Approach for Investigating | FBI - LEB, accessed October 6, 2025, https://leb.fbi.gov/articles/featured-articles/social-network-analysis-a-systematic-approach-for-investigating
+Social network analysis as a tool for criminal intelligence: understanding its potential from the perspectives of intelligence analysts - Deakin University, accessed October 6, 2025, https://dro.deakin.edu.au/articles/journal_contribution/Social_network_analysis_as_a_tool_for_criminal_intelligence_understanding_its_potential_from_the_perspectives_of_intelligence_analysts/20833147
+Link Analysis in Investigations: Tools, Use Cases & Future, accessed October 6, 2025, https://blog.sociallinks.io/link-analysis-lifeblood-of-the-modern-investigation/
+Correlation analysis of node and edge centrality measures in artificial complex networks, accessed October 6, 2025, https://www.researchgate.net/publication/349943360_Correlation_analysis_of_node_and_edge_centrality_measures_in_artificial_complex_networks
+Network Centrality: Understanding Degree, Closeness ..., accessed October 6, 2025, https://visiblenetworklabs.com/2021/04/16/understanding-network-centrality/
+Centrality - Wikipedia, accessed October 6, 2025, https://en.wikipedia.org/wiki/Centrality
+Social Network Analysis: Understanding Centrality Measures, accessed October 6, 2025, https://cambridge-intelligence.com/keylines-faqs-social-network-analysis/
+Introduction to social network methods: Chapter 10: Centrality and power, accessed October 6, 2025, https://faculty.ucr.edu/~hanneman/nettext/C10_Centrality.html
+How Correlated Are Network Centrality Measures? - PMC, accessed October 6, 2025, https://pmc.ncbi.nlm.nih.gov/articles/PMC2875682/
+Betweenness Centrality and Other Essential Centrality Measures in Network Analysis, accessed October 6, 2025, https://memgraph.com/blog/betweenness-centrality-and-other-centrality-measures-network-analysis
+Gray Correlation Entropy-Based Influential Nodes Identification and Destruction Resistance of Rail-Water Intermodal Coal Transportation Network - MDPI, accessed October 6, 2025, https://www.mdpi.com/2076-3417/14/1/77
+What is Real-Time Analytics? | Tableau, accessed October 6, 2025, https://www.tableau.com/analytics/what-is-real-time-analytics
+What is Real-time Data Analytics & Why Does it Matter? - Exasol, accessed October 6, 2025, https://www.exasol.com/blog/what-is-real-time-data-analytics-and-why-it-matters/
+Open-source intelligence - Wikipedia, accessed October 6, 2025, https://en.wikipedia.org/wiki/Open-source_intelligence
+What is OSINT (Open-Source Intelligence?) - SANS Institute, accessed October 6, 2025, https://www.sans.org/blog/what-is-open-source-intelligence
+Social media intelligence - Wikipedia, accessed October 6, 2025, https://en.wikipedia.org/wiki/Social_media_intelligence
+Social Media Intelligence Framework: Building Effective Monitoring Systems, accessed October 6, 2025, https://surveysparrow.com/blog/social-media-intelligence/
+A Guide to Social Media Intelligence (SOCMINT) - Grey Dynamics, accessed October 6, 2025, https://greydynamics.com/a-guide-to-social-media-intelligence-socmint/
+Everything About Social Media Intelligence (SOCMINT) and Investigations - Maltego, accessed October 6, 2025, https://www.maltego.com/blog/everything-about-social-media-intelligence-socmint-and-investigations/
+OSINT Basics: What is Dark Web Intelligence (DARKInt)?, accessed October 6, 2025, https://www.osint.industries/post/what-is-dark-web-intelligence-darkint-beginners-guide
+A Guide to OSINT and Dark Web Investigations for Analysts | Liferaft, accessed October 6, 2025, https://liferaftlabs.com/blog/introduction-to-osint-dark-web-investigations
+What is Dark Web Monitoring? [Beginner's Guide] | CrowdStrike, accessed October 6, 2025, https://www.crowdstrike.com/en-us/cybersecurity-101/threat-intelligence/dark-web-monitoring/
+Dark Web Threat Intelligence: How to Identify and Mitigate Emerging Cybercrime Trends | by Scott Bolen | RONIN OWL CTI | Medium, accessed October 6, 2025, https://medium.com/@scottbolen/dark-web-threat-intelligence-how-to-identify-and-mitigate-emerging-cybercrime-trends-2a327c2c14b6
+A Guide to Dark Web Threat Intelligence - BitSight Technologies, accessed October 6, 2025, https://www.bitsight.com/learn/cti/what-is-dark-web-threat-intelligence
+Network Analysis and Visualization — InfraNodus.Com, accessed October 6, 2025, https://infranodus.com/docs/network-analysis
+Network Visualization: An Intro To Visual Network Analysis - Cambridge Intelligence, accessed October 6, 2025, https://cambridge-intelligence.com/why-visualize-networks/
+What Is Network Visualization & How Network Monitoring Helps - Obkio, accessed October 6, 2025, https://obkio.com/blog/network-visualization/
+Investigating the Efficacy of Network Visualizations for Intelligence Tasks - DSpace@MIT, accessed October 6, 2025, https://dspace.mit.edu/bitstream/handle/1721.1/90333/BerardiSoloveyCummings-ISI2013.pdf?sequence=1&isAllowed=y
+Network Visualization: 4 Ways to Visualize Computer Networks ..., accessed October 6, 2025, https://www.selector.ai/blog/network-visualization-4-ways-to-visualize-computer-networks/
+IT Network Mapping and Visualization - Esri, accessed October 6, 2025, https://www.esri.com/en-us/industries/technology/focus-areas/it-network-mapping-and-visualization
+Gephi - The Open Graph Viz Platform, accessed October 6, 2025, https://gephi.org/
+Social Network Analysis Tools: 10 Options for Relationship Mapping | Polinode, accessed October 6, 2025, https://www.polinode.com/guides/social-network-analysis-tools-10-options-for-relationship-mapping
+Tools for Network Analysis - TAPoR, accessed October 6, 2025, https://tapor.ca/tool_lists/20
+13 Best OSINT (Open Source Intelligence) Tools for 2025 [UPDATED] - Hootsuite, accessed October 6, 2025, https://www.talkwalker.com/blog/best-osint-tools
+OSINT: Open Source Intelligence, Frameworks, and Cybersecurity Applications - Group-IB, accessed October 6, 2025, https://www.group-ib.com/resources/knowledge-hub/osint/
+Network Analyst tutorials—ArcGIS Pro | Documentation, accessed October 6, 2025, https://pro.arcgis.com/en/pro-app/3.4/help/analysis/networks/network-analyst-tutorials.htm
+Mitigation (Risk Management): Key Strategies & Principles, accessed October 6, 2025, https://www.sentinelone.com/cybersecurity-101/cybersecurity/mitigation-risk-management-strategies/
+Understanding Risk Mitigation in Cyber Security - Commvault, accessed October 6, 2025, https://www.commvault.com/explore/risk-mitigation-in-cyber-security
+Top 11 cybersecurity frameworks | ConnectWise, accessed October 6, 2025, https://www.connectwise.com/blog/11-best-cybersecurity-frameworks
+Cybersecurity Framework | NIST, accessed October 6, 2025, https://www.nist.gov/cyberframework
+The NIST Cybersecurity Framework (CSF) 2.0, accessed October 6, 2025, https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf
+ISO 27001 vs. NIST Cybersecurity Framework | Blog - OneTrust, accessed October 6, 2025, https://www.onetrust.com/blog/iso-27001-vs-nist-cybersecurity-framework/
+Military deception - Wikipedia, accessed October 6, 2025, https://en.wikipedia.org/wiki/Military_deception
+Denial and Deception in Intelligence: Misleading Adversaries - American Military University, accessed October 6, 2025, https://www.amu.apus.edu/area-of-study/intelligence/resources/denial-and-deception-in-intelligence/
+The Continuing Relevance of Military Denial and Deception, accessed October 6, 2025, https://www.tjomo.com/article/the-continuing-relevance-of-military-denial-and-deception/
+FM 90-2 Chapter 6 Deception in Operations - Intelligence Resource Program, accessed October 6, 2025, https://irp.fas.org/doddir/army/fm90-2/90-2ch6.htm
+Joint Publication 3-60 - Executive Services Directorate, accessed October 6, 2025, https://www.esd.whs.mil/Portals/54/Documents/FOID/Reading%20Room/Joint_Staff/21-F-0520_JP_3-60_9-28-2018.pdf
+Joint Targeting, accessed October 6, 2025, https://jfsc.ndu.edu/Portals/72/Documents/JC2IOS/Additional_Reading/1F4_jp3-60.pdf
+The Joint Force Needs a Global Engagement Cycle - War.gov, accessed October 6, 2025, https://www.war.gov/News/News-Stories/Article/Article/2106514/the-joint-force-needs-a-global-engagement-cycle/
+Targeting in Multi-Domain Operations - Army University Press, accessed October 6, 2025, https://www.armyupress.army.mil/Journals/Military-Review/English-Edition-Archives/May-June-2019/Borne-Targeting-Multi-domain/
+Targeting (warfare) - Wikipedia, accessed October 6, 2025, https://en.wikipedia.org/wiki/Targeting_(warfare)

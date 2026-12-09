@@ -1,0 +1,1328 @@
+Below is a modular Kotlin implementation of the **Proposed BTAM Extension (Section X)** tailored to your **VeriScope** Android/Kotlin Compose project (`rootProject.name = "VeriScope"`) and grounded in the U.S. Secret Service NTAC *Preventing Targeted Workplace Violence* (2026) framework.
+
+### Architecture Overview
+
+Place these files under `app/src/main/java/com/veriscope/btam/`. The module preserves core NTAC principles—low threshold of concern, prevention over punishment, corroboration across internal/external systems, and avoiding demographic profiling or deterministic prediction—while operationalizing cross-platform correlation, AI-behavior screening, network centrality (Brandes' algorithm), spatiotemporal convergence, and Gemini-assisted structured assessment.
+
+| Module | File | Responsibility |
+| --- | --- | --- |
+| **Domain & Governance** | `BtamModels.kt` | Data structures for multi-source OSINT/reporting intake, NTAC 20 Assessment Themes, entity identifiers, AI behavioral categories, network metrics, spatiotemporal events, and the 6-phase BTAM cycle.
+
+ |
+| **Analytical Engines** | `BtamEngines.kt` | Cross-platform entity correlation, automated-noise vs. adaptive/agentic screening, Brandes betweenness centrality with civil-liberties guardrails, Haversine spatiotemporal convergence, and cycle orchestration. |
+| **AI Assessment Layer** | `BtamGeminiService.kt` | Structured prompt builder and response parser for VeriScope's Gemini integration (`GEMINI_API_KEY`), constrained to prevention and non-disruptive threat management.
+
+ |
+| **Analyst UI** | `BtamDashboardScreen.kt` | Jetpack Compose Material 3 workspace displaying triage gates, 6-phase progress, AI screening verdicts, network roles, convergence alerts, and intervention plans.
+
+ |
+
+---
+
+### 1. Domain Models & NTAC Alignment (`BtamModels.kt`)
+
+```kotlin
+package com.veriscope.btam
+
+import kotlinx.serialization.Serializable
+import java.time.Instant
+import java.util.UUID
+
+// ============================================================================
+// MULTI-SOURCE INFORMATION INTEGRATION & SYSTEMS APPROACH
+// ============================================================================
+
+@Serializable
+enum class AuthorizedSourceType {
+    PUBLIC_OSINT_SOCIAL_MEDIA,
+    PUBLIC_COMMUNITY_REPORTING,
+    ORGANIZATIONAL_REPORTING_CHANNEL,
+    VICTIM_WITNESS_VOLUNTARY_EVIDENCE,
+    OPEN_SOURCE_TECHNICAL_INDICATOR,
+    LAW_ENFORCEMENT_OR_SECURITY_PARTNER
+}
+
+@Serializable
+enum class SystemDomain(val isInternal: Boolean) {
+    // Internal Systems (NTAC Systems Approach)
+    SUPERVISORS_AND_COWORKERS(true),
+    HUMAN_RESOURCES(true),
+    PHYSICAL_SECURITY(true),
+    LEGAL(true),
+    INFORMATION_TECHNOLOGY(true),
+    CYBERSECURITY_AND_INSIDER_THREAT(true),
+
+    // External Systems (NTAC Systems Approach)
+    LAW_ENFORCEMENT(false),
+    JUDICIAL(false),
+    MENTAL_HEALTH(false),
+    ONLINE_AND_SOCIAL_MEDIA(false),
+    FAMILY_AND_COMMUNITY(false)
+}
+
+@Serializable
+data class BtamEvidenceEvaluation(
+    val contextNotes: String,
+    val corroborationCount: Int,
+    val credibilityScore: Double,        // 0.0 to 1.0
+    val behavioralSignificance: Double   // 0.0 to 1.0
+) {
+    val meetsActionableThreshold: Boolean
+        get() = credibilityScore >= 0.4 && (corroborationCount >= 1 || behavioralSignificance >= 0.6)
+}
+
+@Serializable
+data class AuthorizedReport(
+    val id: String = UUID.randomUUID().toString(),
+    val sourceType: AuthorizedSourceType,
+    val systemDomain: SystemDomain,
+    val platform: String,                // e.g., "Facebook", "Telegram", "Internal Portal"
+    val spaceType: CommunicationSpace,
+    val timestampEpochMs: Long,
+    val rawContent: String,
+    val legalAuthorityRef: String,       // Audit trail confirming lawful collection
+    val evaluation: BtamEvidenceEvaluation,
+    val isImminentThreatToLife: Boolean = false
+)
+
+@Serializable
+enum class CommunicationSpace {
+    PUBLIC_OPEN,
+    SEMI_PUBLIC_GROUP,
+    CLOSED_OR_PRIVATE
+}
+
+// ============================================================================
+// DIGITAL ENTITY CORRELATION
+// ============================================================================
+
+@Serializable
+enum class IdentifierType {
+    USERNAME,
+    PROFILE_ALIAS,
+    CONTACT_INFO,
+    EMAIL_ADDRESS,
+    DEVICE_IDENTIFIER,      // Requires explicit legal authorization flag
+    BEHAVIORAL_SIGNATURE,
+    LINGUISTIC_PATTERN
+}
+
+@Serializable
+data class DigitalIdentifier(
+    val type: IdentifierType,
+    val value: String,
+    val platform: String,
+    val confidence: Double,              // 0.0 to 1.0
+    val legallyAuthorizedForDeviceData: Boolean = false
+)
+
+@Serializable
+data class DigitalObservation(
+    val id: String = UUID.randomUUID().toString(),
+    val accountId: String,
+    val platform: String,
+    val spaceType: CommunicationSpace,
+    val timestampEpochMs: Long,
+    val content: String,
+    val replyTargetAccountId: String? = null,
+    val isContextualReply: Boolean = false,
+    val semanticHash: String,            // Hash/shingle for duplicate-message detection
+    val latitude: Double? = null,
+    val longitude: Double? = null
+)
+
+@Serializable
+data class CorrelatedEntityProfile(
+    val entityId: String = UUID.randomUUID().toString(),
+    val linkedAccountIds: Set<String>,
+    val identifiers: List<DigitalIdentifier>,
+    val platformsObserved: Set<String>,
+    val migratedPublicToPrivate: Boolean,
+    val behavioralContinuityScore: Double,
+    val escalationPathwayNotes: List<String>,
+    val communicationPathways: List<String>,
+    val identifiedSupportNetworks: List<String>,
+    val riskFactors: List<String>,
+    val protectiveFactors: List<String>
+)
+
+// ============================================================================
+// AI-AUGMENTED BEHAVIORAL SCREENING & AI RISK LAYER
+// ============================================================================
+
+@Serializable
+enum class BehavioralAutomationClass {
+    HUMAN_ORGANIC,
+    AUTOMATED_NOISE,
+    ADAPTIVE_OR_AGENTIC,
+    HUMAN_AI_HYBRID_UNCERTAIN
+}
+
+@Serializable
+enum class AiBehavioralCategory(val btamConsideration: String) {
+    AUTOMATED_POSTING_SYSTEMS("Environmental noise assessment"),
+    GOAL_ORIENTED_AI_AGENTS("Amplification and targeting assessment"),
+    AUTONOMOUS_AI_WORKFLOWS("Coordination and escalation monitoring"),
+    HUMAN_AI_HYBRID_OPERATIONS("Attribution uncertainty assessment")
+}
+
+@Serializable
+data class AiScreeningResult(
+    val accountId: String,
+    val classification: BehavioralAutomationClass,
+    val aiCategory: AiBehavioralCategory?,
+    val repetitivePostingRatio: Double,
+    val identicalMessagingRatio: Double,
+    val contextualAdaptationScore: Double,
+    val crossPlatformMigrationDetected: Boolean,
+    val coordinatedSchedulingScore: Double,
+    val requiresAdditionalAnalyticalReview: Boolean,
+    val rationale: String
+)
+
+// ============================================================================
+// NETWORK-AWARE BTAM ANALYSIS
+// ============================================================================
+
+@Serializable
+data class InteractionEdge(
+    val sourceAccountId: String,
+    val targetAccountId: String,
+    val weight: Double = 1.0,
+    val platform: String,
+    val timestampEpochMs: Long
+)
+
+@Serializable
+enum class NetworkRoleInterpretation {
+    HIGH_BETWEENNESS_BROKER,
+    HIGH_INFLUENCE_ACTOR,
+    HIGH_ACTIVITY_PARTICIPANT,
+    PERIPHERAL_PARTICIPANT
+}
+
+@Serializable
+data class NetworkNodeAssessment(
+    val accountId: String,
+    val betweennessCentrality: Double,
+    val influenceScore: Double,
+    val activityCount: Int,
+    val roles: List<NetworkRoleInterpretation>,
+    val preventionOpportunityNotes: String,
+    val civilLibertiesNotice: String =
+        "Network centrality alone does not indicate elevated threat potential; evaluate alongside corroborating behavioral indicators."
+)
+
+// ============================================================================
+// SPATIOTEMPORAL RISK CORRELATION
+// ============================================================================
+
+@Serializable
+enum class SpatiotemporalEventType {
+    COMMUNICATION_SPIKE,
+    REPORTED_INCIDENT,
+    COMMUNITY_EVENT,
+    ORGANIZATIONAL_FACILITY_ACTIVITY
+}
+
+@Serializable
+data class SpatiotemporalEvent(
+    val id: String = UUID.randomUUID().toString(),
+    val type: SpatiotemporalEventType,
+    val label: String,
+    val timestampEpochMs: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val legalAuthorizationRef: String
+)
+
+@Serializable
+data class ConvergencePoint(
+    val centerLatitude: Double,
+    val centerLongitude: Double,
+    val windowStartEpochMs: Long,
+    val windowEndEpochMs: Long,
+    val correlatedEvents: List<SpatiotemporalEvent>,
+    val convergenceScore: Double,
+    val recommendedActions: List<String> // Protective measures, outreach, resource allocation, safety planning
+)
+
+// ============================================================================
+// PHASE 3: BEHAVIORAL INDICATORS & NTAC 20 ASSESSMENT THEMES
+// ============================================================================
+
+@Serializable
+enum class WarningBehaviorIndicator {
+    LEAKAGE,
+    FIXATION,
+    IDENTIFICATION,
+    NOVEL_AGGRESSION,
+    ENERGY_BURST,
+    DIGITAL_ESCALATION_PATTERN
+}
+
+@Serializable
+enum class NtacAssessmentTheme(val category: String) {
+    // Contextual Themes
+    STRESSORS("Contextual"),
+    HOME_LIFE("Contextual"),
+    MENTAL_HEALTH("Contextual"),
+    CRIMINAL_HISTORY("Contextual"),
+    INTERPERSONAL_DIFFICULTIES("Contextual"),
+    LACK_OF_CONSEQUENCES("Contextual"),
+    // Behavioral Themes
+    CONCERNING_OR_THREATENING_COMMUNICATIONS("Behavioral"),
+    INTEREST_IN_VIOLENT_TOPICS("Behavioral"),
+    HISTORY_OF_VIOLENCE("Behavioral"),
+    STALKING_HARASSING_OR_BULLYING("Behavioral"),
+    EXTREME_BELIEFS("Behavioral"),
+    FIXATIONS("Behavioral"),
+    BEHAVIOR_CHANGES("Behavioral"),
+    DESPERATION_OR_DESPAIR("Behavioral"),
+    INTENSE_ANGER_OR_AGGRESSION("Behavioral"),
+    INCONSISTENCY("Behavioral"),
+    PLANNING_AND_FINAL_ACTS("Behavioral"),
+    // Summative Themes
+    ELICITED_CONCERN_IN_OTHERS("Summative"),
+    MOTIVE("Summative"),
+    ACCESS_TO_WEAPONS("Summative")
+}
+
+// ============================================================================
+// MANAGEMENT, INTERVENTION & 6-PHASE BTAM CYCLE
+// ============================================================================
+
+@Serializable
+enum class BtamCyclePhase(val order: Int, val title: String) {
+    PHASE_1_IDENTIFICATION(1, "Identification"),
+    PHASE_2_INFORMATION_COLLECTION(2, "Information Collection"),
+    PHASE_3_BEHAVIORAL_ANALYSIS(3, "Behavioral Analysis"),
+    PHASE_4_NETWORK_AND_ECOSYSTEM_ASSESSMENT(4, "Network & Ecosystem Assessment"),
+    PHASE_5_THREAT_MANAGEMENT(5, "Threat Management"),
+    PHASE_6_CONTINUOUS_ASSESSMENT(6, "Continuous Assessment")
+}
+
+@Serializable
+enum class InquiryTier {
+    EMERGENCY_RESPONSE,
+    REFERRAL_TO_ALTERNATIVE_RESOURCES,
+    PRELIMINARY_INQUIRY,
+    FULL_ASSESSMENT
+}
+
+@Serializable
+enum class RiskConcernLevel {
+    LOW_CONTEXTUAL,
+    MODERATE_ELEVATED,
+    HIGH_URGENT,
+    IMMINENT_EMERGENCY
+}
+
+@Serializable
+enum class InterventionType {
+    THREAT_MANAGEMENT_PLAN,
+    WELFARE_CHECK,
+    COMMUNITY_INTERVENTION,
+    EMPLOYER_ENGAGEMENT,
+    SCHOOL_ENGAGEMENT,
+    BEHAVIORAL_HEALTH_REFERRAL,
+    SAFETY_PLANNING,
+    ALTERNATIVE_DISPUTE_RESOLUTION
+}
+
+@Serializable
+data class BehavioralAssessmentSummary(
+    val intentNotes: String,
+    val capabilityNotes: String,
+    val motives: List<String>,
+    val grievances: List<String>,
+    val stressors: List<String>,
+    val protectiveFactors: List<String>,
+    val warningBehaviors: Set<WarningBehaviorIndicator>,
+    val ntacThemesObserved: Set<NtacAssessmentTheme>,
+    val concernLevel: RiskConcernLevel
+)
+
+@Serializable
+data class ManagementIntervention(
+    val type: InterventionType,
+    val ownerRole: String, // e.g., "HR", "EAP", "Security", "Community Mental Health"
+    val description: String,
+    val targetDateIso: String,
+    val status: String = "PLANNED"
+)
+
+@Serializable
+data class MonitoringCheckpoint(
+    val checkpointId: String = UUID.randomUUID().toString(),
+    val reviewedAtEpochMs: Long = Instant.now().toEpochMilli(),
+    val escalationIndicatorsChanged: Boolean,
+    val communicationBehaviorDelta: String,
+    val newRiskFactors: List<String>,
+    val mitigationEffectivenessNotes: String,
+    val updatedConcernLevel: RiskConcernLevel
+)
+
+@Serializable
+data class BtamCaseRecord(
+    val caseId: String = UUID.randomUUID().toString(),
+    val currentPhase: BtamCyclePhase,
+    val inquiryTier: InquiryTier,
+    val reports: List<AuthorizedReport>,
+    val correlatedProfiles: List<CorrelatedEntityProfile>,
+    val aiScreenings: List<AiScreeningResult>,
+    val networkAssessments: List<NetworkNodeAssessment>,
+    val convergencePoints: List<ConvergencePoint>,
+    val behavioralAssessment: BehavioralAssessmentSummary?,
+    val managementPlan: List<ManagementIntervention>,
+    val reassessmentHistory: List<MonitoringCheckpoint>,
+    val isClosed: Boolean = false
+)
+
+```
+
+---
+
+### 2. Core Analytical & Correlation Engines (`BtamEngines.kt`)
+
+```kotlin
+package com.veriscope.btam
+
+import java.util.ArrayDeque
+import kotlin.math.*
+
+// ============================================================================
+// 1. DIGITAL ENTITY CORRELATOR
+// ============================================================================
+
+class DigitalEntityCorrelator {
+
+    /**
+     * Correlates identifiers across platforms while enforcing legal authorization
+     * for device identifiers and evaluating public-to-private migration.
+     */
+    fun correlateEntities(
+        accountIdentifiers: Map<String, List<DigitalIdentifier>>,
+        observations: List<DigitalObservation>,
+        supportNetworks: Map<String, List<String>> = emptyMap(),
+        protectiveFactors: Map<String, List<String>> = emptyMap()
+    ): List<CorrelatedEntityProfile> {
+        val accounts = accountIdentifiers.keys.toList()
+        val parent = accounts.associateWith { it }.toMutableMap()
+
+        fun find(x: String): String {
+            var cur = x
+            while (parent[cur] != cur) cur = parent[cur]!!
+            return cur
+        }
+
+        fun union(a: String, b: String) {
+            val ra = find(a)
+            val rb = find(b)
+            if (ra != rb) parent[ra] = rb
+        }
+
+        // Filter out unauthorized device identifiers prior to correlation
+        val sanitized = accountIdentifiers.mapValues { (_, ids) ->
+            ids.filter {
+                it.type != IdentifierType.DEVICE_IDENTIFIER || it.legallyAuthorizedForDeviceData
+            }
+        }
+
+        // Link accounts sharing normalized high-confidence identifiers
+        val index = mutableMapOf<Pair<IdentifierType, String>, MutableList<String>>()
+        sanitized.forEach { (accountId, ids) ->
+            ids.filter { it.confidence >= 0.65 }.forEach { id ->
+                val normalized = id.value.trim().lowercase()
+                index.getOrPut(id.type to normalized) { mutableListOf() }.add(accountId)
+            }
+        }
+        index.values.forEach { linked ->
+            for (i in 1 until linked.size) union(linked[0], linked[i])
+        }
+
+        // Build correlated profiles per cluster
+        val clusters = accounts.groupBy { find(it) }
+        return clusters.values.map { clusterAccounts ->
+            val accountSet = clusterAccounts.toSet()
+            val clusterIds = clusterAccounts.flatMap { sanitized[it].orEmpty() }
+            val clusterObs = observations
+                .filter { it.accountId in accountSet }
+                .sortedBy { it.timestampEpochMs }
+
+            val platforms = (clusterIds.map { it.platform } + clusterObs.map { it.platform }).toSet()
+            val migratedToPrivate = detectPublicToPrivateMigration(clusterObs)
+            val continuityScore = calculateContinuityScore(clusterIds, platforms.size)
+
+            val escalationNotes = buildList {
+                if (migratedToPrivate) {
+                    add("Observed migration from public platform activity into closed/private communication space.")
+                }
+                if (platforms.size >= 3) {
+                    add("Cross-platform behavioral continuity detected across ${platforms.size} platforms.")
+                }
+            }
+
+            CorrelatedEntityProfile(
+                linkedAccountIds = accountSet,
+                identifiers = clusterIds,
+                platformsObserved = platforms,
+                migratedPublicToPrivate = migratedToPrivate,
+                behavioralContinuityScore = continuityScore,
+                escalationPathwayNotes = escalationNotes,
+                communicationPathways = clusterObs.map { "${it.platform}:${it.spaceType}" }.distinct(),
+                identifiedSupportNetworks = clusterAccounts.flatMap { supportNetworks[it].orEmpty() }.distinct(),
+                riskFactors = escalationNotes,
+                protectiveFactors = clusterAccounts.flatMap { protectiveFactors[it].orEmpty() }.distinct()
+            )
+        }
+    }
+
+    private fun detectPublicToPrivateMigration(sortedObs: List<DigitalObservation>): Boolean {
+        val firstPublic = sortedObs.firstOrNull { it.spaceType == CommunicationSpace.PUBLIC_OPEN }
+        val laterPrivate = sortedObs.lastOrNull { it.spaceType == CommunicationSpace.CLOSED_OR_PRIVATE }
+        return firstPublic != null && laterPrivate != null &&
+            laterPrivate.timestampEpochMs > firstPublic.timestampEpochMs
+    }
+
+    private fun calculateContinuityScore(ids: List<DigitalIdentifier>, platformCount: Int): Double {
+        if (ids.isEmpty()) return 0.0
+        val avgConf = ids.map { it.confidence }.average()
+        val crossPlatformFactor = (platformCount.coerceAtMost(4) / 4.0)
+        return ((avgConf * 0.6) + (crossPlatformFactor * 0.4)).coerceIn(0.0, 1.0)
+    }
+}
+
+// ============================================================================
+// 2. AI-AUGMENTED BEHAVIORAL SCREENER
+// ============================================================================
+
+class AiBehavioralScreener {
+
+    /**
+     * Separates low-signal Automated Noise from Adaptive/Agentic or Hybrid operations
+     * requiring analytical review under the BTAM AI Risk Assessment Layer.
+     */
+    fun screenAccount(
+        accountId: String,
+        observations: List<DigitalObservation>,
+        peerObservations: List<DigitalObservation> = emptyList()
+    ): AiScreeningResult {
+        val sorted = observations.filter { it.accountId == accountId }.sortedBy { it.timestampEpochMs }
+        if (sorted.size < 2) {
+            return AiScreeningResult(
+                accountId = accountId,
+                classification = BehavioralAutomationClass.HUMAN_ORGANIC,
+                aiCategory = null,
+                repetitivePostingRatio = 0.0,
+                identicalMessagingRatio = 0.0,
+                contextualAdaptationScore = 1.0,
+                crossPlatformMigrationDetected = false,
+                coordinatedSchedulingScore = 0.0,
+                requiresAdditionalAnalyticalReview = false,
+                rationale = "Insufficient activity volume to indicate automated or agentic patterns."
+            )
+        }
+
+        // 1. Identical messaging ratio
+        val uniqueHashes = sorted.map { it.semanticHash }.toSet().size
+        val identicalRatio = 1.0 - (uniqueHashes.toDouble() / sorted.size)
+
+        // 2. Posting cadence regularity (low coefficient of variation => scripted/repetitive)
+        val intervals = sorted.zipWithNext { a, b -> (b.timestampEpochMs - a.timestampEpochMs).toDouble() }
+            .filter { it > 0 }
+        val repetitiveRatio = if (intervals.size >= 2) {
+            val mean = intervals.average()
+            val stdDev = sqrt(intervals.map { (it - mean).pow(2) }.average())
+            val cv = if (mean > 0) stdDev / mean else 1.0
+            (1.0 - cv.coerceIn(0.0, 1.0))
+        } else 0.0
+
+        // 3. Contextual adaptation (context-sensitive replies vs. one-way broadcast)
+        val contextualAdaptation = sorted.count { it.isContextualReply }.toDouble() / sorted.size
+
+        // 4. Cross-platform migration
+        val platforms = sorted.map { it.platform }.distinct()
+        val crossPlatformMigration = platforms.size >= 2
+
+        // 5. Coordinated scheduling (posts within 60 seconds of other accounts on same semantic hash)
+        val coordinatedHits = sorted.count { obs ->
+            peerObservations.any { peer ->
+                peer.accountId != accountId &&
+                    peer.semanticHash == obs.semanticHash &&
+                    abs(peer.timestampEpochMs - obs.timestampEpochMs) <= 60_000L
+            }
+        }
+        val coordinatedScheduling = coordinatedHits.toDouble() / sorted.size
+
+        // Classify according to Section X AI Behavioral Categories
+        return when {
+            // Repetitive, identical, low contextual adaptation => Automated Noise
+            identicalRatio >= 0.6 && contextualAdaptation < 0.2 && coordinatedScheduling < 0.4 -> {
+                AiScreeningResult(
+                    accountId = accountId,
+                    classification = BehavioralAutomationClass.AUTOMATED_NOISE,
+                    aiCategory = AiBehavioralCategory.AUTOMATED_POSTING_SYSTEMS,
+                    repetitivePostingRatio = repetitiveRatio,
+                    identicalMessagingRatio = identicalRatio,
+                    contextualAdaptationScore = contextualAdaptation,
+                    crossPlatformMigrationDetected = crossPlatformMigration,
+                    coordinatedSchedulingScore = coordinatedScheduling,
+                    requiresAdditionalAnalyticalReview = false,
+                    rationale = "Repetitive posting and identical messaging with minimal contextual adaptation; treated as environmental noise."
+                )
+            }
+            // High coordination + cross-platform migration => Autonomous AI Workflow
+            coordinatedScheduling >= 0.4 && crossPlatformMigration -> {
+                AiScreeningResult(
+                    accountId = accountId,
+                    classification = BehavioralAutomationClass.ADAPTIVE_OR_AGENTIC,
+                    aiCategory = AiBehavioralCategory.AUTONOMOUS_AI_WORKFLOWS,
+                    repetitivePostingRatio = repetitiveRatio,
+                    identicalMessagingRatio = identicalRatio,
+                    contextualAdaptationScore = contextualAdaptation,
+                    crossPlatformMigrationDetected = true,
+                    coordinatedSchedulingScore = coordinatedScheduling,
+                    requiresAdditionalAnalyticalReview = true,
+                    rationale = "Coordinated multi-account scheduling and cross-platform migration; flag for coordination and escalation monitoring."
+                )
+            }
+            // Dynamic, context-sensitive, persistent engagement => Goal-Oriented AI Agent
+            contextualAdaptation >= 0.5 && repetitiveRatio >= 0.5 -> {
+                AiScreeningResult(
+                    accountId = accountId,
+                    classification = BehavioralAutomationClass.ADAPTIVE_OR_AGENTIC,
+                    aiCategory = AiBehavioralCategory.GOAL_ORIENTED_AI_AGENTS,
+                    repetitivePostingRatio = repetitiveRatio,
+                    identicalMessagingRatio = identicalRatio,
+                    contextualAdaptationScore = contextualAdaptation,
+                    crossPlatformMigrationDetected = crossPlatformMigration,
+                    coordinatedSchedulingScore = coordinatedScheduling,
+                    requiresAdditionalAnalyticalReview = true,
+                    rationale = "Persistent, context-sensitive interaction cadence; review for targeted engagement or amplification."
+                )
+            }
+            // Mixed automated timing and organic contextual replies => Human-AI Hybrid
+            (repetitiveRatio >= 0.4 || identicalRatio >= 0.35) && contextualAdaptation >= 0.25 -> {
+                AiScreeningResult(
+                    accountId = accountId,
+                    classification = BehavioralAutomationClass.HUMAN_AI_HYBRID_UNCERTAIN,
+                    aiCategory = AiBehavioralCategory.HUMAN_AI_HYBRID_OPERATIONS,
+                    repetitivePostingRatio = repetitiveRatio,
+                    identicalMessagingRatio = identicalRatio,
+                    contextualAdaptationScore = contextualAdaptation,
+                    crossPlatformMigrationDetected = crossPlatformMigration,
+                    coordinatedSchedulingScore = coordinatedScheduling,
+                    requiresAdditionalAnalyticalReview = true,
+                    rationale = "Mixed organic adaptation and scripted cadence; evaluate under attribution uncertainty safeguards."
+                )
+            }
+            else -> {
+                AiScreeningResult(
+                    accountId = accountId,
+                    classification = BehavioralAutomationClass.HUMAN_ORGANIC,
+                    aiCategory = null,
+                    repetitivePostingRatio = repetitiveRatio,
+                    identicalMessagingRatio = identicalRatio,
+                    contextualAdaptationScore = contextualAdaptation,
+                    crossPlatformMigrationDetected = crossPlatformMigration,
+                    coordinatedSchedulingScore = coordinatedScheduling,
+                    requiresAdditionalAnalyticalReview = false,
+                    rationale = "Activity aligns with organic human interaction patterns."
+                )
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 3. NETWORK-AWARE BTAM ANALYZER (BRANDES BETWEENNESS + ROLE MAPPING)
+// ============================================================================
+
+class NetworkBtamAnalyzer {
+
+    /**
+     * Computes Betweenness Centrality (Brandes' algorithm), Influence (weighted in-degree),
+     * and Activity (total interaction volume) with civil-liberties framing.
+     */
+    fun analyzeNetwork(edges: List<InteractionEdge>): List<NetworkNodeAssessment> {
+        val nodes = edges.flatMap { listOf(it.sourceAccountId, it.targetAccountId) }.distinct()
+        if (nodes.isEmpty()) return emptyList()
+
+        val adj = nodes.associateWith { mutableSetOf<String>() }
+        val inWeight = nodes.associateWith { 0.0 }.toMutableMap()
+        val activity = nodes.associateWith { 0 }.toMutableMap()
+
+        edges.forEach { e ->
+            adj[e.sourceAccountId]?.add(e.targetAccountId)
+            adj[e.targetAccountId]?.add(e.sourceAccountId) // Undirected communication bridge view
+            inWeight[e.targetAccountId] = (inWeight[e.targetAccountId] ?: 0.0) + e.weight
+            activity[e.sourceAccountId] = (activity[e.sourceAccountId] ?: 0) + 1
+            activity[e.targetAccountId] = (activity[e.targetAccountId] ?: 0) + 1
+        }
+
+        val betweenness = computeBrandesBetweenness(nodes, adj)
+        val maxBetweenness = betweenness.values.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
+        val maxInWeight = inWeight.values.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
+        val maxActivity = activity.values.maxOrNull()?.takeIf { it > 0 } ?: 1
+
+        return nodes.map { node ->
+            val normBetweenness = (betweenness[node] ?: 0.0) / maxBetweenness
+            val normInfluence = (inWeight[node] ?: 0.0) / maxInWeight
+            val actCount = activity[node] ?: 0
+            val normActivity = actCount.toDouble() / maxActivity
+
+            val roles = mutableListOf<NetworkRoleInterpretation>()
+            if (normBetweenness >= 0.65) roles.add(NetworkRoleInterpretation.HIGH_BETWEENNESS_BROKER)
+            if (normInfluence >= 0.65) roles.add(NetworkRoleInterpretation.HIGH_INFLUENCE_ACTOR)
+            if (normActivity >= 0.70) roles.add(NetworkRoleInterpretation.HIGH_ACTIVITY_PARTICIPANT)
+            if (roles.isEmpty()) roles.add(NetworkRoleInterpretation.PERIPHERAL_PARTICIPANT)
+
+            val preventionNotes = buildString {
+                if (NetworkRoleInterpretation.HIGH_BETWEENNESS_BROKER in roles) {
+                    append("Potential information broker or trusted intermediary; assess alongside behavioral indicators. ")
+                }
+                if (NetworkRoleInterpretation.HIGH_INFLUENCE_ACTOR in roles) {
+                    append("High narrative influence; evaluate as a potential positive stakeholder for de-escalation and prevention. ")
+                }
+                if (NetworkRoleInterpretation.HIGH_ACTIVITY_PARTICIPANT in roles) {
+                    append("High visibility/activity participant; visibility alone does not indicate elevated threat.")
+                }
+                if (isEmpty()) append("Standard peripheral participant.")
+            }.trim()
+
+            NetworkNodeAssessment(
+                accountId = node,
+                betweennessCentrality = normBetweenness,
+                influenceScore = normInfluence,
+                activityCount = actCount,
+                roles = roles,
+                preventionOpportunityNotes = preventionNotes
+            )
+        }.sortedByDescending { it.betweennessCentrality + it.influenceScore }
+    }
+
+    private fun computeBrandesBetweenness(
+        nodes: List<String>,
+        adj: Map<String, Set<String>>
+    ): Map<String, Double> {
+        val cb = nodes.associateWith { 0.0 }.toMutableMap()
+        for (s in nodes) {
+            val stack = ArrayDeque<String>()
+            val pred = nodes.associateWith { mutableListOf<String>() }
+            val sigma = nodes.associateWith { 0.0 }.toMutableMap().apply { put(s, 1.0) }
+            val dist = nodes.associateWith { -1 }.toMutableMap().apply { put(s, 0) }
+            val queue = ArrayDeque<String>().apply { add(s) }
+
+            while (queue.isNotEmpty()) {
+                val v = queue.removeFirst()
+                stack.addFirst(v)
+                for (w in adj[v].orEmpty()) {
+                    if (dist[w]!! < 0) {
+                        queue.addLast(w)
+                        dist[w] = dist[v]!! + 1
+                    }
+                    if (dist[w] == dist[v]!! + 1) {
+                        sigma[w] = sigma[w]!! + sigma[v]!!
+                        pred[w]!!.add(v)
+                    }
+                }
+            }
+
+            val delta = nodes.associateWith { 0.0 }.toMutableMap()
+            while (stack.isNotEmpty()) {
+                val w = stack.removeFirst()
+                for (v in pred[w].orEmpty()) {
+                    val ratio = (sigma[v]!! / sigma[w]!!) * (1.0 + delta[w]!!)
+                    delta[v] = delta[v]!! + ratio
+                }
+                if (w != s) {
+                    cb[w] = cb[w]!! + delta[w]!!
+                }
+            }
+        }
+        // Divide by 2 for undirected graph
+        return cb.mapValues { it.value / 2.0 }
+    }
+}
+
+// ============================================================================
+// 4. SPATIOTEMPORAL RISK CORRELATOR
+// ============================================================================
+
+class SpatiotemporalCorrelator {
+
+    /**
+     * Identifies spatiotemporal convergence points across communications, incidents,
+     * community events, and facilities for safety planning and protective allocation.
+     */
+    fun detectConvergencePoints(
+        events: List<SpatiotemporalEvent>,
+        radiusKm: Double = 2.0,
+        timeWindowHours: Long = 24L
+    ): List<ConvergencePoint> {
+        val authorizedEvents = events.filter { it.legalAuthorizationRef.isNotBlank() }
+        val windowMs = timeWindowHours * 3_600_000L
+        val visited = mutableSetOf<String>()
+        val results = mutableListOf<ConvergencePoint>()
+
+        for (seed in authorizedEvents) {
+            if (seed.id in visited) continue
+            val cluster = authorizedEvents.filter { other ->
+                abs(other.timestampEpochMs - seed.timestampEpochMs) <= windowMs &&
+                    haversineKm(seed.latitude, seed.longitude, other.latitude, other.longitude) <= radiusKm
+            }
+
+            // Require convergence across at least 2 distinct event types (e.g., communication spike + facility/event)
+            val distinctTypes = cluster.map { it.type }.toSet()
+            if (cluster.size >= 2 && distinctTypes.size >= 2) {
+                cluster.forEach { visited.add(it.id) }
+                val avgLat = cluster.map { it.latitude }.average()
+                val avgLon = cluster.map { it.longitude }.average()
+                val score = (distinctTypes.size / 4.0 * 0.6 + (cluster.size.coerceAtMost(5) / 5.0) * 0.4)
+                    .coerceIn(0.0, 1.0)
+
+                results.add(
+                    ConvergencePoint(
+                        centerLatitude = avgLat,
+                        centerLongitude = avgLon,
+                        windowStartEpochMs = cluster.minOf { it.timestampEpochMs },
+                        windowEndEpochMs = cluster.maxOf { it.timestampEpochMs },
+                        correlatedEvents = cluster,
+                        convergenceScore = score,
+                        recommendedActions = buildProtectiveRecommendations(distinctTypes)
+                    )
+                )
+            }
+        }
+        return results.sortedByDescending { it.convergenceScore }
+    }
+
+    private fun buildProtectiveRecommendations(types: Set<SpatiotemporalEventType>): List<String> = buildList {
+        if (SpatiotemporalEventType.ORGANIZATIONAL_FACILITY_ACTIVITY in types) {
+            add("Review facility access controls and coordinate protective measures with Physical Security.")
+        }
+        if (SpatiotemporalEventType.COMMUNITY_EVENT in types) {
+            add("Coordinate community outreach, event safety planning, and local partner liaison.")
+        }
+        if (SpatiotemporalEventType.REPORTED_INCIDENT in types) {
+            add("Allocate multidisciplinary BTAM resources for immediate safety assessment and victim support.")
+        }
+        if (isEmpty()) {
+            add("Monitor spatiotemporal cluster and validate context before resource escalation.")
+        }
+    }
+
+    private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = sin(dLat / 2).pow(2) +
+            cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+        return 2 * r * asin(sqrt(a))
+    }
+}
+
+// ============================================================================
+// 5. 6-PHASE BTAM CYCLE ORCHESTRATOR
+// ============================================================================
+
+class BtamCycleOrchestrator(
+    private val entityCorrelator: DigitalEntityCorrelator = DigitalEntityCorrelator(),
+    private val aiScreener: AiBehavioralScreener = AiBehavioralScreener(),
+    private val networkAnalyzer: NetworkBtamAnalyzer = NetworkBtamAnalyzer(),
+    private val spatiotemporalCorrelator: SpatiotemporalCorrelator = SpatiotemporalCorrelator()
+) {
+
+    /**
+     * Executes NTAC Triage Gate (Step 4) -> Preliminary vs. Full Assessment (Step 5)
+     * and runs Phases 1 through 5 of the Digital Ecosystem BTAM Extension.
+     */
+    fun runAssessmentCycle(
+        reports: List<AuthorizedReport>,
+        accountIdentifiers: Map<String, List<DigitalIdentifier>>,
+        observations: List<DigitalObservation>,
+        edges: List<InteractionEdge>,
+        spatiotemporalEvents: List<SpatiotemporalEvent>,
+        observedIndicators: Set<WarningBehaviorIndicator>,
+        observedThemes: Set<NtacAssessmentTheme>,
+        motives: List<String>,
+        grievances: List<String>,
+        stressors: List<String>,
+        protectiveFactors: List<String>
+    ): BtamCaseRecord {
+
+        // Phase 1 & Triage Gate (NTAC Figure 9)
+        val inquiryTier = determineInquiryTier(reports, observedIndicators)
+        if (inquiryTier == InquiryTier.EMERGENCY_RESPONSE) {
+            return BtamCaseRecord(
+                currentPhase = BtamCyclePhase.PHASE_5_THREAT_MANAGEMENT,
+                inquiryTier = InquiryTier.EMERGENCY_RESPONSE,
+                reports = reports,
+                correlatedProfiles = emptyList(),
+                aiScreenings = emptyList(),
+                networkAssessments = emptyList(),
+                convergencePoints = emptyList(),
+                behavioralAssessment = BehavioralAssessmentSummary(
+                    intentNotes = "Imminent threat reported; bypass standard inquiry for immediate safety response.",
+                    capabilityNotes = "Verify with emergency responders.",
+                    motives = motives,
+                    grievances = grievances,
+                    stressors = stressors,
+                    protectiveFactors = protectiveFactors,
+                    warningBehaviors = observedIndicators,
+                    ntacThemesObserved = observedThemes,
+                    concernLevel = RiskConcernLevel.IMMINENT_EMERGENCY
+                ),
+                managementPlan = listOf(
+                    ManagementIntervention(
+                        type = InterventionType.SAFETY_PLANNING,
+                        ownerRole = "Security & Local Law Enforcement",
+                        description = "Initiate emergency response protocol immediately; stabilize situation before Full Assessment.",
+                        targetDateIso = "IMMEDIATE"
+                    )
+                ),
+                reassessmentHistory = emptyList()
+            )
+        }
+
+        // Phase 2 & 4: Digital Entity Correlation, AI Screening, Network & Spatiotemporal Analysis
+        val profiles = entityCorrelator.correlateEntities(accountIdentifiers, observations)
+        val allAccounts = observations.map { it.accountId }.distinct()
+        val aiScreenings = allAccounts.map { acct -> aiScreener.screenAccount(acct, observations, observations) }
+        val networkAssessments = networkAnalyzer.analyzeNetwork(edges)
+        val convergences = spatiotemporalCorrelator.detectConvergencePoints(spatiotemporalEvents)
+
+        // Phase 3: Contextual Behavioral Evaluation (Non-profiling, non-predictive)
+        val concernLevel = evaluateConcernLevel(
+            observedIndicators = observedIndicators,
+            observedThemes = observedThemes,
+            migratedToPrivate = profiles.any { it.migratedPublicToPrivate },
+            adaptiveAiCount = aiScreenings.count { it.requiresAdditionalAnalyticalReview },
+            convergenceCount = convergences.size,
+            protectiveFactorCount = protectiveFactors.size
+        )
+
+        val assessment = BehavioralAssessmentSummary(
+            intentNotes = "Evaluated via ${reports.size} authorized reports across${reports.map { it.systemDomain }.distinct().size} systems.",
+            capabilityNotes = if (NtacAssessmentTheme.ACCESS_TO_WEAPONS in observedThemes) {
+                "Weapons access theme flagged; assess protective legal/safety options."
+            } else {
+                "No direct weapons capability reported; continue contextual validation."
+            },
+            motives = motives,
+            grievances = grievances,
+            stressors = stressors,
+            protectiveFactors = protectiveFactors,
+            warningBehaviors = observedIndicators,
+            ntacThemesObserved = observedThemes,
+            concernLevel = concernLevel
+        )
+
+        // Phase 5: Prevention-Focused Threat Management Plan
+        val plan = buildInterventionPlan(assessment, convergences, networkAssessments)
+
+        return BtamCaseRecord(
+            currentPhase = BtamCyclePhase.PHASE_5_THREAT_MANAGEMENT,
+            inquiryTier = inquiryTier,
+            reports = reports,
+            correlatedProfiles = profiles,
+            aiScreenings = aiScreenings,
+            networkAssessments = networkAssessments,
+            convergencePoints = convergences,
+            behavioralAssessment = assessment,
+            managementPlan = plan,
+            reassessmentHistory = emptyList()
+        )
+    }
+
+    /**
+     * Phase 6: Continuous Assessment iterative feedback loop.
+     */
+    fun reassessCase(
+        caseRecord: BtamCaseRecord,
+        checkpoint: MonitoringCheckpoint,
+        closeIfResolved: Boolean = false
+    ): BtamCaseRecord {
+        val updatedHistory = caseRecord.reassessmentHistory + checkpoint
+        val updatedAssessment = caseRecord.behavioralAssessment?.copy(
+            concernLevel = checkpoint.updatedConcernLevel
+        )
+        return caseRecord.copy(
+            currentPhase = BtamCyclePhase.PHASE_6_CONTINUOUS_ASSESSMENT,
+            behavioralAssessment = updatedAssessment,
+            reassessmentHistory = updatedHistory,
+            isClosed = closeIfResolved && checkpoint.updatedConcernLevel == RiskConcernLevel.LOW_CONTEXTUAL
+        )
+    }
+
+    private fun determineInquiryTier(
+        reports: List<AuthorizedReport>,
+        indicators: Set<WarningBehaviorIndicator>
+    ): InquiryTier {
+        if (reports.any { it.isImminentThreatToLife }) return InquiryTier.EMERGENCY_RESPONSE
+        val actionable = reports.filter { it.evaluation.meetsActionableThreshold }
+        if (actionable.isEmpty()) return InquiryTier.REFERRAL_TO_ALTERNATIVE_RESOURCES
+
+        val highSeverityIndicators = setOf(
+            WarningBehaviorIndicator.LEAKAGE,
+            WarningBehaviorIndicator.NOVEL_AGGRESSION,
+            WarningBehaviorIndicator.DIGITAL_ESCALATION_PATTERN
+        )
+        return if (indicators.any { it in highSeverityIndicators } || actionable.size >= 2) {
+            InquiryTier.FULL_ASSESSMENT
+        } else {
+            InquiryTier.PRELIMINARY_INQUIRY
+        }
+    }
+
+    private fun evaluateConcernLevel(
+        observedIndicators: Set<WarningBehaviorIndicator>,
+        observedThemes: Set<NtacAssessmentTheme>,
+        migratedToPrivate: Boolean,
+        adaptiveAiCount: Int,
+        convergenceCount: Int,
+        protectiveFactorCount: Int
+    ): RiskConcernLevel {
+        var score = 0
+        score += observedIndicators.size * 2
+        if (NtacAssessmentTheme.PLANNING_AND_FINAL_ACTS in observedThemes) score += 5
+        if (NtacAssessmentTheme.ACCESS_TO_WEAPONS in observedThemes) score += 3
+        if (NtacAssessmentTheme.DESPERATION_OR_DESPAIR in observedThemes) score += 2
+        if (migratedToPrivate) score += 2
+        if (adaptiveAiCount > 0) score += 1
+        if (convergenceCount > 0) score += 2
+        // Protective factors mitigate overall concern level
+        score = (score - protectiveFactorCount).coerceAtLeast(0)
+
+        return when {
+            score >= 9 -> RiskConcernLevel.HIGH_URGENT
+            score >= 4 -> RiskConcernLevel.MODERATE_ELEVATED
+            else -> RiskConcernLevel.LOW_CONTEXTUAL
+        }
+    }
+
+    private fun buildInterventionPlan(
+        assessment: BehavioralAssessmentSummary,
+        convergences: List<ConvergencePoint>,
+        networkAssessments: List<NetworkNodeAssessment>
+    ): List<ManagementIntervention> = buildList {
+        if (NtacAssessmentTheme.MENTAL_HEALTH in assessment.ntacThemesObserved ||
+            NtacAssessmentTheme.DESPERATION_OR_DESPAIR in assessment.ntacThemesObserved
+        ) {
+            add(
+                ManagementIntervention(
+                    type = InterventionType.BEHAVIORAL_HEALTH_REFERRAL,
+                    ownerRole = "EAP / Community Mental Health Partner",
+                    description = "Offer trauma-informed counseling, EAP support, and crisis resources.",
+                    targetDateIso = "Within 48 hours"
+                )
+            )
+        }
+        if (assessment.grievances.isNotEmpty()) {
+            add(
+                ManagementIntervention(
+                    type = InterventionType.EMPLOYER_ENGAGEMENT,
+                    ownerRole = "HR / Ombudsman / Management",
+                    description = "Address workplace or community grievances via fair mediation and alternative dispute resolution.",
+                    targetDateIso = "Within 72 hours"
+                )
+            )
+        }
+        if (assessment.concernLevel == RiskConcernLevel.HIGH_URGENT) {
+            add(
+                ManagementIntervention(
+                    type = InterventionType.WELFARE_CHECK,
+                    ownerRole = "BTAM Lead & Local Law Enforcement Liaison",
+                    description = "Coordinate non-punitive welfare check and implement individualized threat management & safety plan.",
+                    targetDateIso = "Within 24 hours"
+                )
+            )
+        }
+        if (convergences.isNotEmpty()) {
+            add(
+                ManagementIntervention(
+                    type = InterventionType.SAFETY_PLANNING,
+                    ownerRole = "Physical Security & Facility Management",
+                    description = "Implement protective measures and outreach around ${convergences.size} spatiotemporal convergence point(s).",
+                    targetDateIso = "Prior to scheduled event window"
+                )
+            )
+        }
+        if (networkAssessments.any { NetworkRoleInterpretation.HIGH_INFLUENCE_ACTOR in it.roles }) {
+            add(
+                ManagementIntervention(
+                    type = InterventionType.COMMUNITY_INTERVENTION,
+                    ownerRole = "Community Safety Liaison",
+                    description = "Engage prosocial high-influence community stakeholders to encourage de-escalation and support.",
+                    targetDateIso = "Within 1 week"
+                )
+            )
+        }
+        if (isEmpty()) {
+            add(
+                ManagementIntervention(
+                    type = InterventionType.THREAT_MANAGEMENT_PLAN,
+                    ownerRole = "BTAM Team",
+                    description = "Maintain low-threshold monitoring and document supportive check-in schedule.",
+                    targetDateIso = "Next scheduled BTAM review"
+                )
+            )
+        }
+    }
+}
+
+```
+
+---
+
+### 3. Gemini AI-Enabled Assessment Layer (`BtamGeminiService.kt`)
+
+This connects cleanly to VeriScope's `GEMINI_API_KEY` or server-side Gemini capability, enforcing strict policy guardrails in the system instruction so the model assists multidisciplinary analysts without crossing into profiling, prediction, or offensive disruption.
+
+```kotlin
+package com.veriscope.btam
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class GeminiBtamBriefing(
+    val behavioralSignificanceSummary: String,
+    val detectedWarningBehaviors: List<WarningBehaviorIndicator>,
+    val detectedNtacThemes: List<NtacAssessmentTheme>,
+    val aiEcosystemAssessment: String,
+    val attributionUncertaintyNotes: String,
+    val recommendedSupportiveInterventions: List<String>,
+    val protectiveFactorsToReinforce: List<String>
+)
+
+object BtamGeminiPromptBuilder {
+
+    private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
+
+    val SYSTEM_GUARDRAILS: String = """
+        You are an analytical assistant supporting a multidisciplinary Behavioral Threat Assessment
+        and Management (BTAM) team following U.S. Secret Service NTAC principles and Section X
+        (Digital Ecosystem Analysis and AI-Enabled Threat Assessment).
+        
+        MANDATORY CONSTRAINTS:
+        1. Focus on observable behaviors, escalation pathways, leakage indicators, context,
+           corroboration, and credibility—never demographic profiling or deterministic prediction.
+        2. Distinguish between low-risk Automated Noise and Adaptive/Agentic or Human-AI Hybrid
+           activity; explicitly note attribution uncertainty where hybrid or AI tools are suspected.
+        3. Never draw conclusions from network centrality metrics alone; pair with behavioral context.
+        4. Recommend ONLY prevention, safety planning, welfare checks, mediation, and supportive
+           management interventions. NEVER recommend offensive intelligence, disruption, or targeting.
+        5. Return valid JSON matching the GeminiBtamBriefing schema.
+    """.trimIndent()
+
+    fun buildAssessmentPrompt(caseRecord: BtamCaseRecord): String {
+        val serializedCase = json.encodeToString(caseRecord)
+        return """
+            Review the following legally authorized BTAM case record and produce a structured
+            GeminiBtamBriefing JSON object covering:
+            - Contextual behavioral significance (NTAC Contextual, Behavioral, and Summative themes)
+            - AI ecosystem classification review (noise vs. agentic/hybrid)
+            - Attribution uncertainty and civil-liberties caveats
+            - Multidisciplinary, prevention-oriented intervention recommendations
+            
+            CASE RECORD:
+            $serializedCase
+        """.trimIndent()
+    }
+
+    fun parseBriefing(rawModelJson: String): GeminiBtamBriefing {
+        val cleaned = rawModelJson
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        return json.decodeFromString(cleaned)
+    }
+}
+
+```
+
+---
+
+### 4. Jetpack Compose Analyst Workspace (`BtamDashboardScreen.kt`)
+
+```kotlin
+package com.veriscope.btam
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BtamDashboardScreen(
+    caseRecord: BtamCaseRecord,
+    onRequestAiBriefing: (BtamCaseRecord) -> Unit,
+    onLogReassessment: (BtamCaseRecord) -> Unit
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("VeriScope • BTAM Section X Assessment") }
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. Cycle Status & NTAC Triage Header
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Phase ${caseRecord.currentPhase.order}/6: ${caseRecord.currentPhase.title}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text("Inquiry Tier: ${caseRecord.inquiryTier.name.replace('_', ' ')}")
+                        Text(
+                            "Concern Level: ${caseRecord.behavioralAssessment?.concernLevel?.name ?: "PENDING"}",
+                            color = when (caseRecord.behavioralAssessment?.concernLevel) {
+                                RiskConcernLevel.IMMINENT_EMERGENCY,
+                                RiskConcernLevel.HIGH_URGENT -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.primary
+                            }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onRequestAiBriefing(caseRecord) }) {
+                                Text("Run Gemini Briefing")
+                            }
+                            OutlinedButton(onClick = { onLogReassessment(caseRecord) }) {
+                                Text("Phase 6 Reassess")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. AI-Augmented Behavioral Screening Section
+            item {
+                Text(
+                    "AI-Augmented Behavioral Screening",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            items(caseRecord.aiScreenings) { screening ->
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "${screening.accountId} • ${screening.classification.name.replace('_', ' ')}",
+                            fontWeight = FontWeight.Medium
+                        )
+                        screening.aiCategory?.let {
+                            Text("Category: ${it.name.replace('_', ' ')} (${it.btamConsideration})")
+                        }
+                        Text(screening.rationale, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            // 3. Network-Aware Analysis (with Civil-Liberties Guardrail)
+            item {
+                Text(
+                    "Network-Aware BTAM Analysis",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            items(caseRecord.networkAssessments.take(5)) { node ->
+                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "${node.accountId} • Betweenness: ${"%.2f".format(node.betweennessCentrality)} | Influence: ${"%.2f".format(node.influenceScore)}",
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text("Roles: ${node.roles.joinToString { it.name.replace('_', ' ') }}")
+                        Text(node.preventionOpportunityNotes, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            node.civilLibertiesNotice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // 4. Spatiotemporal Convergence Points
+            if (caseRecord.convergencePoints.isNotEmpty()) {
+                item {
+                    Text(
+                        "Spatiotemporal Convergence Points",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                items(caseRecord.convergencePoints) { point ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Score ${"%.2f".format(point.convergenceScore)} • ${point.correlatedEvents.size} correlated events",
+                                fontWeight = FontWeight.Medium
+                            )
+                            point.recommendedActions.forEach { action ->
+                                Text("• $action", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Phase 5: Prevention-Focused Management Plan
+            item {
+                Text(
+                    "Management & Intervention Plan (Prevention-Focused)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            items(caseRecord.managementPlan) { intervention ->
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "${intervention.type.name.replace('_', ' ')} — ${intervention.ownerRole}",
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(intervention.description, style = MaterialTheme.typography.bodySmall)
+                        Text("Timeline: ${intervention.targetDateIso} | Status: ${intervention.status}", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+```
+
+---
+
+### Integration Notes for VeriScope
+
+* **Webhook Ingestion:** Feed payloads from your configured Facebook (`FB_PAGE_ACCESS_TOKEN`) and Telegram (`TELEGRAM_BOT_TOKEN`) webhooks directly into `AuthorizedReport` and `DigitalObservation` records—ensuring `legalAuthorityRef` is populated and `spaceType` distinguishes public pages/channels from private chats.
+
+
+* **Dependencies:** Ensure `kotlinx-serialization-json` is declared in `app/build.gradle.kts` alongside your existing Compose and KSP setup.
+
+
+* **Governance & Persistence:** Store `BtamCaseRecord` objects in an encrypted, access-controlled repository (e.g., Room + SQLCipher) aligned with organizational privacy and records-retention policies.
+
+
+
+Would you like me to add the **Facebook/Telegram webhook adapter** to map incoming messages into `DigitalObservation` objects, or generate **unit tests** verifying the Brandes centrality, AI screening, and NTAC triage logic?
