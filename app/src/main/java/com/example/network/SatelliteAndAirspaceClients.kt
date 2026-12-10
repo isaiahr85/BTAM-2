@@ -8,6 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,67 @@ data class GibsPreset(
   val longitude: Double,
   val halfSpanDeg: Double,
 )
+
+enum class SatelliteImageryLayer(
+  val id: String,
+  val label: String,
+  val shortLabel: String,
+  val provider: String,
+  val wmsLayerId: String,
+  val supportsDate: Boolean = true,
+  val isNoaaGoes: Boolean = false,
+) {
+  VIIRS_SNPP(
+    id = "viirs_snpp",
+    label = "NASA VIIRS SNPP True Color",
+    shortLabel = "VIIRS SNPP",
+    provider = "NASA GIBS",
+    wmsLayerId = "VIIRS_SNPP_CorrectedReflectance_TrueColor",
+    supportsDate = true,
+  ),
+  VIIRS_NOAA20(
+    id = "viirs_noaa20",
+    label = "NASA/NOAA-20 VIIRS True Color",
+    shortLabel = "NOAA-20",
+    provider = "NASA GIBS",
+    wmsLayerId = "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
+    supportsDate = true,
+  ),
+  MODIS_TERRA(
+    id = "modis_terra",
+    label = "NASA MODIS Terra True Color",
+    shortLabel = "MODIS",
+    provider = "NASA GIBS",
+    wmsLayerId = "MODIS_Terra_CorrectedReflectance_TrueColor",
+    supportsDate = true,
+  ),
+  BLUE_MARBLE(
+    id = "blue_marble",
+    label = "NASA Blue Marble (Cloud-Free)",
+    shortLabel = "Blue Marble",
+    provider = "NASA GIBS",
+    wmsLayerId = "BlueMarble_NextGeneration",
+    supportsDate = false,
+  ),
+  NOAA_GOES_WEST_VIS(
+    id = "goes_west_vis",
+    label = "NOAA GOES-18 Visible (Live)",
+    shortLabel = "GOES Vis",
+    provider = "NOAA GOES-West",
+    wmsLayerId = "goes_west_vis",
+    supportsDate = false,
+    isNoaaGoes = true,
+  ),
+  NOAA_GOES_WEST_IR(
+    id = "goes_west_ir",
+    label = "NOAA GOES-18 Infrared (Live)",
+    shortLabel = "GOES IR",
+    provider = "NOAA GOES-West",
+    wmsLayerId = "goes_west_ir",
+    supportsDate = false,
+    isNoaaGoes = true,
+  ),
+}
 
 data class EonetHazardEvent(
   val id: String,
@@ -46,7 +108,155 @@ data class HawaiiWebcamFeed(
   val elevationFeet: Int,
 )
 
+object NoaaGoesSatelliteUrlBuilder {
+  enum class GoesHawaiiBand(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val starPathSegment: String,
+    val fallbackStarSegment: String,
+    val iemWmsEndpoint: String,
+    val iemWmsLayer: String,
+    val isMotionLoop: Boolean = false,
+  ) {
+    GEOCOLOR(
+      id = "geocolor",
+      label = "GOES-18 GeoColor (Day/Night)",
+      shortLabel = "GeoColor",
+      starPathSegment = "GEOCOLOR",
+      fallbackStarSegment = "02",
+      iemWmsEndpoint = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_vis.cgi",
+      iemWmsLayer = "goes_west_vis",
+    ),
+    VISIBLE_02(
+      id = "vis02",
+      label = "GOES-18 Visible (Band 02)",
+      shortLabel = "Visible",
+      starPathSegment = "02",
+      fallbackStarSegment = "GEOCOLOR",
+      iemWmsEndpoint = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_vis.cgi",
+      iemWmsLayer = "goes_west_vis",
+    ),
+    INFRARED_13(
+      id = "ir13",
+      label = "GOES-18 Clean IR (Band 13)",
+      shortLabel = "Infrared",
+      starPathSegment = "13",
+      fallbackStarSegment = "14",
+      iemWmsEndpoint = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_ir.cgi",
+      iemWmsLayer = "goes_west_ir",
+    ),
+    WATER_VAPOR_09(
+      id = "wv09",
+      label = "GOES-18 Water Vapor (Band 09)",
+      shortLabel = "Water Vapor",
+      starPathSegment = "09",
+      fallbackStarSegment = "08",
+      iemWmsEndpoint = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_wv.cgi",
+      iemWmsLayer = "goes_west_wv",
+    ),
+    CLOUD_TOP_PHASE(
+      id = "cloud_top",
+      label = "GOES-18 Cloud-Top Microphysics (Ch 11)",
+      shortLabel = "Cloud-Top",
+      starPathSegment = "DayNightCloudMicroCombo",
+      fallbackStarSegment = "11",
+      iemWmsEndpoint = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_ir.cgi",
+      iemWmsLayer = "goes_west_ir",
+    ),
+    FIRE_DETECTION(
+      id = "fire_temp",
+      label = "GOES-18 Fire & Volcanic Thermal (Ch 07)",
+      shortLabel = "Fire Detect",
+      starPathSegment = "FireTemperature",
+      fallbackStarSegment = "07",
+      iemWmsEndpoint = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_ir.cgi",
+      iemWmsLayer = "goes_west_ir",
+    ),
+    CLOUD_MOTION(
+      id = "cloud_motion",
+      label = "GOES-18 Cloud Motion Loop (HI Sector)",
+      shortLabel = "Cloud Motion",
+      starPathSegment = "GEOCOLOR",
+      fallbackStarSegment = "13",
+      iemWmsEndpoint = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_vis.cgi",
+      iemWmsLayer = "goes_west_vis",
+      isMotionLoop = true,
+    ),
+  }
+
+  /**
+   * Direct NOAA NESDIS STAR GOES-18 Hawaii sector imagery (updated every ~10 minutes).
+   */
+  fun buildHawaiiSectorImageUrl(
+    band: GoesHawaiiBand = GoesHawaiiBand.GEOCOLOR,
+    resolutionPx: Int = 1200,
+    cacheBuster: Long = 0L,
+  ): String {
+    val size = when {
+      resolutionPx <= 600 -> 600
+      resolutionPx <= 1200 -> 1200
+      else -> 2400
+    }
+    val base = "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/${band.starPathSegment}/${size}x${size}.jpg"
+    return if (cacheBuster > 0L) "$base?_t=$cacheBuster" else base
+  }
+
+  /**
+   * Resilient ordered URL chain for any GOES-18 band (primary STAR product -> alternate band -> 600px -> NASA Blue Marble).
+   */
+  fun buildResilientHawaiiSectorUrls(
+    band: GoesHawaiiBand = GoesHawaiiBand.GEOCOLOR,
+    resolutionPx: Int = 1200,
+    cacheBuster: Long = 0L,
+  ): List<String> {
+    val size = if (resolutionPx <= 600) 600 else 1200
+    val suffix = if (cacheBuster > 0L) "?_t=$cacheBuster" else ""
+    return listOf(
+      "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/${band.starPathSegment}/${size}x${size}.jpg$suffix",
+      "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/${band.fallbackStarSegment}/${size}x${size}.jpg$suffix",
+      "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/${band.starPathSegment}/600x600.jpg$suffix",
+      NasaGibsUrlBuilder.buildWmsSnapshotUrl(
+        centerLat = 19.8,
+        centerLon = -156.5,
+        halfSpanDeg = 2.6,
+        layer = SatelliteImageryLayer.BLUE_MARBLE.wmsLayerId,
+        isoDate = "",
+        zoomLevel = 9f,
+      ),
+    ).distinct()
+  }
+
+  /**
+   * Viewport-aligned live NOAA GOES-West WMS 1.1.1 overlay (EPSG:4326 lon,lat axis order).
+   */
+  fun buildViewportWmsUrl(
+    bounds: ViewportFrustumBounds,
+    width: Int = 768,
+    height: Int = 768,
+    isInfrared: Boolean = false,
+    band: GoesHawaiiBand? = null,
+    cacheBuster: Long = 0L,
+  ): String {
+    val resolvedBand = band ?: if (isInfrared) GoesHawaiiBand.INFRARED_13 else GoesHawaiiBand.VISIBLE_02
+    val bbox = String.format(
+      Locale.US,
+      "%.5f,%.5f,%.5f,%.5f",
+      bounds.minLon,
+      bounds.minLat,
+      bounds.maxLon,
+      bounds.maxLat,
+    )
+    val base = "${resolvedBand.iemWmsEndpoint}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap" +
+      "&LAYERS=${resolvedBand.iemWmsLayer}&STYLES=&FORMAT=image/png&TRANSPARENT=TRUE" +
+      "&SRS=EPSG:4326&BBOX=$bbox&WIDTH=$width&HEIGHT=$height"
+    return if (cacheBuster > 0L) "$base&_t=$cacheBuster" else base
+  }
+}
+
 object NasaGibsUrlBuilder {
+  private val ISO_DATE_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
+
   val presets = listOf(
     GibsPreset("orchidland", "Orchidland (Puna)", 19.5519, -155.0131, 0.22),
     GibsPreset("kilauea", "Kīlauea Caldera", 19.4069, -155.2834, 0.28),
@@ -56,12 +266,23 @@ object NasaGibsUrlBuilder {
     GibsPreset("big_island", "Full Hawaiʻi Island", 19.58, -155.55, 1.10),
   )
 
-  fun defaultIsoDate(): String {
+  /**
+   * Empty string selects NASA GIBS "Latest" mode (omitting TIME so GIBS serves
+   * its most recent valid swath regardless of device clock or UTC ingest lag).
+   */
+  fun defaultIsoDate(): String = ""
+
+  fun yesterdayUtcIsoDate(): String {
     val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
       timeZone = TimeZone.getTimeZone("UTC")
     }
-    // Yesterday UTC guarantees full GIBS swath availability
     return sdf.format(Date(System.currentTimeMillis() - 86_400_000L))
+  }
+
+  fun sanitizeIsoDate(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty() || trimmed.equals("latest", ignoreCase = true)) return null
+    return trimmed.takeIf { ISO_DATE_REGEX.matches(it) }
   }
 
   fun pixelExtentForZoom(zoomLevel: Float): Pair<Int, Int> {
@@ -76,31 +297,145 @@ object NasaGibsUrlBuilder {
     centerLat: Double,
     centerLon: Double,
     halfSpanDeg: Double = 0.25,
-    layer: String = "VIIRS_SNPP_CorrectedReflectance_TrueColor",
+    layer: String = SatelliteImageryLayer.VIIRS_SNPP.wmsLayerId,
     isoDate: String = defaultIsoDate(),
     zoomLevel: Float = 11f,
+    cacheBuster: Long = 0L,
   ): String {
     val latSpan = halfSpanDeg.coerceIn(0.05, 4.0)
     val lonSpan = (latSpan / cos(centerLat * PI / 180.0).coerceAtLeast(0.25)).coerceIn(0.05, 4.5)
-    val minLat = (centerLat - latSpan).coerceIn(-89.0, 89.0)
-    val maxLat = (centerLat + latSpan).coerceIn(-89.0, 89.0)
-    val minLon = (centerLon - lonSpan).coerceIn(-179.9, 179.9)
-    val maxLon = (centerLon + lonSpan).coerceIn(-179.9, 179.9)
+    val bounds = ViewportFrustumBounds(
+      minLat = (centerLat - latSpan).coerceIn(-89.0, 89.0),
+      maxLat = (centerLat + latSpan).coerceIn(-89.0, 89.0),
+      minLon = (centerLon - lonSpan).coerceIn(-179.9, 179.9),
+      maxLon = (centerLon + lonSpan).coerceIn(-179.9, 179.9),
+    )
     val (width, height) = pixelExtentForZoom(zoomLevel)
+    return buildRawGibsWmsUrl(
+      bounds = bounds,
+      width = width,
+      height = height,
+      wmsLayerId = layer,
+      isoDate = isoDate,
+      cacheBuster = cacheBuster,
+    )
+  }
 
+  fun buildViewportWmsUrl(
+    bounds: ViewportFrustumBounds,
+    width: Int = 768,
+    height: Int = 768,
+    layer: SatelliteImageryLayer = SatelliteImageryLayer.VIIRS_SNPP,
+    isoDate: String = defaultIsoDate(),
+    cacheBuster: Long = 0L,
+  ): String {
+    if (layer.isNoaaGoes) {
+      return NoaaGoesSatelliteUrlBuilder.buildViewportWmsUrl(
+        bounds = bounds,
+        width = width,
+        height = height,
+        isInfrared = layer == SatelliteImageryLayer.NOAA_GOES_WEST_IR,
+        cacheBuster = cacheBuster,
+      )
+    }
+    return buildRawGibsWmsUrl(
+      bounds = bounds,
+      width = width,
+      height = height,
+      wmsLayerId = layer.wmsLayerId,
+      isoDate = if (layer.supportsDate) isoDate else "",
+      cacheBuster = cacheBuster,
+    )
+  }
+
+  /**
+   * Builds a resilient ordered URL chain so NASA/NOAA satellite imagery never
+   * stalls on a bad date, clock skew, or orbital swath gap.
+   */
+  fun buildResilientViewportUrls(
+    bounds: ViewportFrustumBounds,
+    width: Int = 768,
+    height: Int = 768,
+    layer: SatelliteImageryLayer = SatelliteImageryLayer.VIIRS_SNPP,
+    isoDate: String = defaultIsoDate(),
+    cacheBuster: Long = 0L,
+  ): List<String> = buildList {
+    add(buildViewportWmsUrl(bounds, width, height, layer, isoDate, cacheBuster))
+    if (layer.supportsDate && sanitizeIsoDate(isoDate) != null) {
+      add(buildViewportWmsUrl(bounds, width, height, layer, "", cacheBuster))
+    }
+    if (layer == SatelliteImageryLayer.VIIRS_SNPP) {
+      add(buildViewportWmsUrl(bounds, width, height, SatelliteImageryLayer.VIIRS_NOAA20, "", cacheBuster))
+    }
+    if (layer != SatelliteImageryLayer.BLUE_MARBLE) {
+      add(buildViewportWmsUrl(bounds, width, height, SatelliteImageryLayer.BLUE_MARBLE, "", cacheBuster))
+    }
+  }.distinct()
+
+  fun buildResilientSnapshotUrls(
+    centerLat: Double,
+    centerLon: Double,
+    halfSpanDeg: Double = 0.25,
+    layer: SatelliteImageryLayer = SatelliteImageryLayer.VIIRS_SNPP,
+    isoDate: String = defaultIsoDate(),
+    zoomLevel: Float = 11f,
+    cacheBuster: Long = 0L,
+  ): List<String> {
+    val latSpan = halfSpanDeg.coerceIn(0.05, 4.0)
+    val lonSpan = (latSpan / cos(centerLat * PI / 180.0).coerceAtLeast(0.25)).coerceIn(0.05, 4.5)
+    val bounds = ViewportFrustumBounds(
+      minLat = (centerLat - latSpan).coerceIn(-89.0, 89.0),
+      maxLat = (centerLat + latSpan).coerceIn(-89.0, 89.0),
+      minLon = (centerLon - lonSpan).coerceIn(-179.9, 179.9),
+      maxLon = (centerLon + lonSpan).coerceIn(-179.9, 179.9),
+    )
+    val (width, height) = pixelExtentForZoom(zoomLevel)
+    return buildResilientViewportUrls(bounds, width, height, layer, isoDate, cacheBuster)
+  }
+
+  private fun buildRawGibsWmsUrl(
+    bounds: ViewportFrustumBounds,
+    width: Int,
+    height: Int,
+    wmsLayerId: String,
+    isoDate: String,
+    cacheBuster: Long,
+  ): String {
+    val bbox = String.format(
+      Locale.US,
+      "%.5f,%.5f,%.5f,%.5f",
+      bounds.minLat,
+      bounds.minLon,
+      bounds.maxLat,
+      bounds.maxLon,
+    )
+    val validDate = if (wmsLayerId == SatelliteImageryLayer.BLUE_MARBLE.wmsLayerId) {
+      null
+    } else {
+      sanitizeIsoDate(isoDate)
+    }
+    val timeClause = if (validDate != null) "&TIME=$validDate" else ""
+    val busterClause = if (cacheBuster > 0L) "&_t=$cacheBuster" else ""
     return "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi" +
       "?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0" +
-      "&LAYERS=$layer&STYLES=&FORMAT=image/jpeg" +
-      "&CRS=EPSG:4326&BBOX=$minLat,$minLon,$maxLat,$maxLon" +
-      "&WIDTH=$width&HEIGHT=$height&TIME=$isoDate"
+      "&LAYERS=$wmsLayerId&STYLES=default&FORMAT=image/jpeg" +
+      "&CRS=EPSG:4326&BBOX=$bbox" +
+      "&WIDTH=$width&HEIGHT=$height$timeClause$busterClause"
   }
 }
 
 object HawaiiDopplerUrlBuilder {
-  enum class RadarSite(val id: String, val label: String, val shortLabel: String, val layerId: String) {
-    MRMS_HAWAII("MRMS", "NWS Hawaii Mosaic (MRMS)", "MRMS Mosaic", "hawaii_bref_qcd"),
-    PHWA_SOUTH("PHWA", "South Hawaiʻi (Pāhala / Puna)", "PHWA Puna", "phwa_sr_bvel"),
-    PHKM_KOHALA("PHKM", "Kohala / Waimea", "PHKM Kohala", "phkm_sr_bref"),
+  enum class RadarSite(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val workspace: String,
+    val layerId: String,
+  ) {
+    MRMS_HAWAII("MRMS", "NWS Hawaii Mosaic (MRMS)", "MRMS Mosaic", "hawaii", "hawaii_bref_qcd"),
+    PHWA_SOUTH("PHWA", "South Hawaiʻi Reflectivity (PHWA)", "PHWA Puna", "phwa", "phwa_sr_bref"),
+    PHWA_VELOCITY("PHWA_VEL", "South Hawaiʻi Velocity (PHWA)", "PHWA Vel", "phwa", "phwa_sr_bvel"),
+    PHKM_KOHALA("PHKM", "Kohala / Waimea (PHKM)", "PHKM Kohala", "phkm", "phkm_sr_bref"),
   }
 
   fun buildWmsRadarUrl(
@@ -113,17 +448,10 @@ object HawaiiDopplerUrlBuilder {
     height: Int = 768,
     cacheBuster: Long = 0L,
   ): String {
-    val bbox = String.format(
-      Locale.US,
-      "%.4f,%.4f,%.4f,%.4f",
-      minLat,
-      minLon,
-      maxLat,
-      maxLon,
-    )
-    val base = "https://opengeo.ncep.noaa.gov/geoserver/${site.layerId}/ows" +
+    val bbox = formatBbox(minLat, minLon, maxLat, maxLon)
+    val base = "https://opengeo.ncep.noaa.gov/geoserver/${site.workspace}/wms" +
       "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap" +
-      "&LAYERS=${site.layerId}&FORMAT=image/png&TRANSPARENT=true" +
+      "&LAYERS=${site.layerId}&STYLES=&FORMAT=image/png&TRANSPARENT=TRUE" +
       "&CRS=EPSG:4326&BBOX=$bbox" +
       "&WIDTH=$width&HEIGHT=$height"
     return if (cacheBuster > 0L) "$base&_t=$cacheBuster" else base
@@ -145,6 +473,61 @@ object HawaiiDopplerUrlBuilder {
     height = height,
     cacheBuster = cacheBuster,
   )
+
+  /**
+   * Builds a 3-tier resilient NOAA radar fallback chain:
+   * 1) Dedicated GeoServer workspace WMS (`opengeo.ncep.noaa.gov/geoserver/{workspace}/wms`)
+   * 2) Root GeoServer WMS with workspace-qualified layer (`LAYERS={workspace}:{layerId}`)
+   * 3) NOAA nowCOAST NEXRAD WMS (`nowcoast.noaa.gov`) as secondary live radar source
+   */
+  fun buildResilientViewportRadarUrls(
+    site: RadarSite,
+    bounds: ViewportFrustumBounds,
+    width: Int = 768,
+    height: Int = 768,
+    cacheBuster: Long = 0L,
+  ): List<String> = buildResilientRadarUrls(
+    site = site,
+    minLat = bounds.minLat,
+    minLon = bounds.minLon,
+    maxLat = bounds.maxLat,
+    maxLon = bounds.maxLon,
+    width = width,
+    height = height,
+    cacheBuster = cacheBuster,
+  )
+
+  fun buildResilientRadarUrls(
+    site: RadarSite = RadarSite.MRMS_HAWAII,
+    minLat: Double = 18.8,
+    minLon: Double = -156.2,
+    maxLat: Double = 20.4,
+    maxLon: Double = -154.6,
+    width: Int = 768,
+    height: Int = 768,
+    cacheBuster: Long = 0L,
+  ): List<String> {
+    val bbox = formatBbox(minLat, minLon, maxLat, maxLon)
+    val buster = if (cacheBuster > 0L) "&_t=$cacheBuster" else ""
+    val primary = buildWmsRadarUrl(site, minLat, minLon, maxLat, maxLon, width, height, cacheBuster)
+    val rootGeoServer = "https://opengeo.ncep.noaa.gov/geoserver/wms" +
+      "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap" +
+      "&LAYERS=${site.workspace}:${site.layerId}&STYLES=&FORMAT=image/png&TRANSPARENT=TRUE" +
+      "&CRS=EPSG:4326&BBOX=$bbox&WIDTH=$width&HEIGHT=$height$buster"
+    val mrmsFallback = if (site != RadarSite.MRMS_HAWAII) {
+      buildWmsRadarUrl(RadarSite.MRMS_HAWAII, minLat, minLon, maxLat, maxLon, width, height, cacheBuster)
+    } else {
+      null
+    }
+    val nowCoastFallback = "https://nowcoast.noaa.gov/arcgis/services/nowcoast/radar_meteo_imagery_nexrad_time/MapServer/WmsServer" +
+      "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap" +
+      "&LAYERS=1&STYLES=&FORMAT=image/png&TRANSPARENT=TRUE" +
+      "&CRS=EPSG:4326&BBOX=$bbox&WIDTH=$width&HEIGHT=$height$buster"
+    return listOfNotNull(primary, rootGeoServer, mrmsFallback, nowCoastFallback).distinct()
+  }
+
+  private fun formatBbox(minLat: Double, minLon: Double, maxLat: Double, maxLon: Double): String =
+    String.format(Locale.US, "%.4f,%.4f,%.4f,%.4f", minLat, minLon, maxLat, maxLon)
 }
 
 object SharedHttpClient {
@@ -162,14 +545,18 @@ object SharedHttpClient {
   val instance: OkHttpClient
     get() = cachedClient ?: synchronized(this) {
       cachedClient ?: OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .apply {
           diskCacheDir?.let { dir ->
-            cache(okhttp3.Cache(dir, 24L * 1024L * 1024L))
+            cache(okhttp3.Cache(dir, 32L * 1024L * 1024L))
           }
         }
         .addInterceptor { chain ->
           val req = chain.request().newBuilder()
-            .header("User-Agent", "VeriScope-GeoOS/1.0 (Android Geospatial Platform)")
+            .header("User-Agent", "VeriScope-GeoOS/3.0 (Android Geospatial Platform)")
             .build()
           chain.proceed(req)
         }

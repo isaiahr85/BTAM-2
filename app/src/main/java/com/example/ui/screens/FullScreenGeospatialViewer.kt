@@ -83,35 +83,53 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.OpenInFull
 import com.example.ai.GeoOsCopilotResponse
 import com.example.data.OrchidlandDicmData
 import com.example.model.AdsbTrack
 import com.example.model.AirspaceAltitudeBand
 import com.example.model.BaseMapLayerType
+import com.example.model.BigIslandDistrict
+import com.example.model.DopplerRadarProduct
+import com.example.model.EmergencyOverlayCategory
 import com.example.model.GeoOsReferenceCatalog
 import com.example.model.GeospatialLayerType
+import com.example.model.GoAkamaiOverlayCategory
 import com.example.model.HawaiiAirspaceClassificationsCatalog
 import com.example.model.HawaiiAirspaceReference
+import com.example.model.HdotOverlayCategory
 import com.example.model.HiloDowntownCamReference
+import com.example.model.LayerAttribution
 import com.example.model.LodResolutionTier
 import com.example.model.MapSplitMode
 import com.example.model.MapViewportMath
 import com.example.model.MapVisualPalette
 import com.example.model.MapVisualThemeMode
+import com.example.model.OperationalDomain
+import com.example.model.OperationalQuadPane
 import com.example.model.TemporalFilterWindow
 import com.example.model.TfrAdvisory
+import com.example.model.TrafficLayerConfig
 import com.example.model.UserWaypoint
+import com.example.model.WeatherAutomationRuleId
+import com.example.model.WeatherForecastLayer
 import com.example.model.paletteForMode
 import com.example.network.HawaiiDopplerUrlBuilder
 import com.example.network.NasaGibsUrlBuilder
+import com.example.network.NoaaGoesSatelliteUrlBuilder
+import com.example.network.SatelliteImageryLayer
+import com.example.network.WeatherForecastUrlBuilder
 import com.example.tools.GeofenceAlertState
 import com.example.ui.ForensicUiState
+import com.example.ui.components.MapFeedLoadStatus
+import com.example.ui.components.ResilientMapAsyncImage
 import com.example.ui.theme.AlertCritical
 import com.example.ui.theme.AlertWarning
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlin.math.cos
-import kotlin.math.pow
 
 @Composable
 fun FullScreenGeospatialViewer(
@@ -159,12 +177,31 @@ fun FullScreenGeospatialViewer(
   onSelectDopplerSite: (HawaiiDopplerUrlBuilder.RadarSite) -> Unit = {},
   onChangeDopplerOpacity: (Float) -> Unit = {},
   onRefreshDoppler: () -> Unit = {},
+  onSelectSatelliteLayer: (SatelliteImageryLayer) -> Unit = {},
+  onRefreshSatellite: () -> Unit = {},
   onToggleAdsbAutoRefresh: () -> Unit = {},
   onRefreshAdsb: () -> Unit = {},
   onSelectAdsbTrack: (String?) -> Unit = {},
   onCenterOnAdsbTrack: (AdsbTrack) -> Unit = { track ->
     onViewportChanged(track.latitude, track.longitude, uiState.zoomLevel.coerceAtLeast(11.5f), uiState.rotationDeg)
   },
+  onSelectDistrict: (BigIslandDistrict) -> Unit = {},
+  onActivateHawaiiOpsMode: () -> Unit = {},
+  onToggleQuadCommand: () -> Unit = {},
+  onExpandQuadPane: (OperationalQuadPane) -> Unit = {},
+  onSelectCamera: (String?) -> Unit = {},
+  onToggleRule: (WeatherAutomationRuleId) -> Unit = {},
+  onTriggerRuleDrill: (WeatherAutomationRuleId) -> Unit = {},
+  onToggleHdotCategory: (HdotOverlayCategory) -> Unit = {},
+  onToggleGoAkamaiCategory: (GoAkamaiOverlayCategory) -> Unit = {},
+  onToggleEmergencyCategory: (EmergencyOverlayCategory) -> Unit = {},
+  onUpdateTrafficConfig: (TrafficLayerConfig) -> Unit = {},
+  onSelectDopplerProduct: (DopplerRadarProduct) -> Unit = {},
+  onSelectForecastLayer: (WeatherForecastLayer) -> Unit = {},
+  onSelectGoesBand: (NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand) -> Unit = {},
+  onRefreshMultiAgency: () -> Unit = {},
+  onClearWeatherBanner: () -> Unit = {},
+  onOpenSecretManager: () -> Unit = {},
 ) {
   if (uiState.arModeEnabled) {
     ArNavigationOverlay(
@@ -193,8 +230,16 @@ fun FullScreenGeospatialViewer(
 
   val palette = remember(uiState.visualMode) { paletteForMode(uiState.visualMode) }
   var showLayerDrawer by remember { mutableStateOf(false) }
+  var showOpsDeck by remember { mutableStateOf(false) }
+  var showCameraWall by remember { mutableStateOf(false) }
+  var showAttributionDialog by remember { mutableStateOf(false) }
+  var satelliteFeedStatus by remember { mutableStateOf<MapFeedLoadStatus>(MapFeedLoadStatus.Loading) }
+  var dopplerFeedStatus by remember { mutableStateOf<MapFeedLoadStatus>(MapFeedLoadStatus.Loading) }
   val selectedTrack = remember(uiState.adsbTracks, uiState.selectedAdsbIcao24) {
     uiState.selectedAdsbIcao24?.let { id -> uiState.adsbTracks.firstOrNull { it.icao24 == id } }
+  }
+  val selectedCamera = remember(uiState.goAkamaiCameras, uiState.selectedCameraId) {
+    uiState.selectedCameraId?.let { id -> uiState.goAkamaiCameras.firstOrNull { it.id == id } }
   }
   val showControls = uiState.isMapHudVisible && !uiState.isControlsCollapsed
 
@@ -208,7 +253,7 @@ fun FullScreenGeospatialViewer(
     when (uiState.splitMode) {
       MapSplitMode.SINGLE -> {
         GeospatialCanvasPane(
-          paneTitle = "Tactical Composite",
+          paneTitle = "Hawaiʻi Multi-Agency Composite",
           uiState = uiState,
           palette = palette,
           showGibsUnderlay = GeospatialLayerType.SATELLITE_GIBS in uiState.activeLayers,
@@ -217,6 +262,9 @@ fun FullScreenGeospatialViewer(
           onViewportChanged = onViewportChanged,
           onZoomIn = onZoomIn,
           onSelectAdsbTrack = onSelectAdsbTrack,
+          onSelectCamera = onSelectCamera,
+          onSatelliteStatusChanged = { satelliteFeedStatus = it },
+          onDopplerStatusChanged = { dopplerFeedStatus = it },
           modifier = Modifier.fillMaxSize(),
         )
       }
@@ -285,57 +333,86 @@ fun FullScreenGeospatialViewer(
         }
       }
       MapSplitMode.QUAD_TACTICAL -> {
-        Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val hdotAttr = uiState.layerAttributions.firstOrNull { it.domain == OperationalDomain.TRANSPORTATION }
+        val aviationAttr = uiState.layerAttributions.firstOrNull { it.domain == OperationalDomain.AVIATION }
+        val satAttr = uiState.layerAttributions.firstOrNull { it.domain == OperationalDomain.SATELLITE }
+        val weatherAttr = uiState.layerAttributions.firstOrNull { it.domain == OperationalDomain.WEATHER }
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .testTag("quad_command_grid"),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
           Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             GeospatialCanvasPane(
-              paneTitle = "1 · Satellite",
-              uiState = uiState,
-              palette = palette,
-              showGibsUnderlay = true,
-              showDopplerUnderlay = false,
-              onInteraction = onInteraction,
-              onViewportChanged = onViewportChanged,
-              onZoomIn = onZoomIn,
-              onSelectAdsbTrack = onSelectAdsbTrack,
-              modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            GeospatialCanvasPane(
-              paneTitle = "2 · Airspace + ADS-B",
+              paneTitle = "UL · ${OperationalQuadPane.TRANSPORTATION_UL.title}",
               uiState = uiState,
               palette = palette,
               showGibsUnderlay = false,
               showDopplerUnderlay = false,
+              paneDomain = OperationalDomain.TRANSPORTATION,
+              paneAttribution = hdotAttr,
+              onExpandPane = { onExpandQuadPane(OperationalQuadPane.TRANSPORTATION_UL) },
+              paneExpandTestTag = "quad_expand_transportation",
               onInteraction = onInteraction,
               onViewportChanged = onViewportChanged,
               onZoomIn = onZoomIn,
               onSelectAdsbTrack = onSelectAdsbTrack,
-              modifier = Modifier.weight(1f).fillMaxHeight(),
+              onSelectCamera = onSelectCamera,
+              modifier = Modifier.weight(1f).fillMaxHeight().testTag("quad_pane_transportation"),
+            )
+            GeospatialCanvasPane(
+              paneTitle = "UR · ${OperationalQuadPane.AVIATION_UR.title}",
+              uiState = uiState,
+              palette = palette,
+              showGibsUnderlay = false,
+              showDopplerUnderlay = false,
+              paneDomain = OperationalDomain.AVIATION,
+              paneAttribution = aviationAttr,
+              onExpandPane = { onExpandQuadPane(OperationalQuadPane.AVIATION_UR) },
+              paneExpandTestTag = "quad_expand_aviation",
+              onInteraction = onInteraction,
+              onViewportChanged = onViewportChanged,
+              onZoomIn = onZoomIn,
+              onSelectAdsbTrack = onSelectAdsbTrack,
+              onSelectCamera = onSelectCamera,
+              modifier = Modifier.weight(1f).fillMaxHeight().testTag("quad_pane_aviation"),
             )
           }
           Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             GeospatialCanvasPane(
-              paneTitle = "3 · Doppler Radar",
+              paneTitle = "LL · ${OperationalQuadPane.SATELLITE_LL.title}",
+              uiState = uiState,
+              palette = palette,
+              showGibsUnderlay = true,
+              showDopplerUnderlay = false,
+              paneDomain = OperationalDomain.SATELLITE,
+              paneAttribution = satAttr,
+              onExpandPane = { onExpandQuadPane(OperationalQuadPane.SATELLITE_LL) },
+              paneExpandTestTag = "quad_expand_satellite",
+              onInteraction = onInteraction,
+              onViewportChanged = onViewportChanged,
+              onZoomIn = onZoomIn,
+              onSelectAdsbTrack = onSelectAdsbTrack,
+              onSelectCamera = onSelectCamera,
+              modifier = Modifier.weight(1f).fillMaxHeight().testTag("quad_pane_satellite"),
+            )
+            GeospatialCanvasPane(
+              paneTitle = "LR · ${OperationalQuadPane.WEATHER_LR.title}",
               uiState = uiState,
               palette = palette,
               showGibsUnderlay = false,
               showDopplerUnderlay = true,
+              paneDomain = OperationalDomain.WEATHER,
+              paneAttribution = weatherAttr,
+              onExpandPane = { onExpandQuadPane(OperationalQuadPane.WEATHER_LR) },
+              paneExpandTestTag = "quad_expand_weather",
               onInteraction = onInteraction,
               onViewportChanged = onViewportChanged,
               onZoomIn = onZoomIn,
               onSelectAdsbTrack = onSelectAdsbTrack,
-              modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            GeospatialCanvasPane(
-              paneTitle = "4 · Route + Cams",
-              uiState = uiState,
-              palette = palette,
-              showGibsUnderlay = false,
-              showDopplerUnderlay = false,
-              onInteraction = onInteraction,
-              onViewportChanged = onViewportChanged,
-              onZoomIn = onZoomIn,
-              onSelectAdsbTrack = onSelectAdsbTrack,
-              modifier = Modifier.weight(1f).fillMaxHeight(),
+              onSelectCamera = onSelectCamera,
+              modifier = Modifier.weight(1f).fillMaxHeight().testTag("quad_pane_weather"),
             )
           }
         }
@@ -439,6 +516,25 @@ fun FullScreenGeospatialViewer(
                     maxLines = 1,
                   )
                 }
+              }
+              Surface(
+                color = palette.legendAccent.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, palette.legendAccent.copy(alpha = 0.5f)),
+                modifier = Modifier
+                  .clickable {
+                    onInteraction()
+                    showAttributionDialog = true
+                  }
+                  .testTag("map_source_attribution_ticker"),
+              ) {
+                Text(
+                  text = "${uiState.layerAttributions.size} Feeds ✓",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = palette.legendAccent,
+                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                )
               }
               IconButton(
                 onClick = onToggleControlsCollapsed,
@@ -562,101 +658,197 @@ fun FullScreenGeospatialViewer(
           }
         }
 
-        // Unobstructed middle viewport space with adaptive Right-Hand One-Handed Navigation Rail
-        BoxWithConstraints(
-          modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp),
-        ) {
-          val useCompactHorizontal = maxHeight < 164.dp
-          MapRightControlRail(
-            rotationDeg = uiState.rotationDeg,
-            isTrackingGps = uiState.isTrackingGps,
-            palette = palette,
-            compactHorizontal = useCompactHorizontal,
-            onZoomIn = {
-              onInteraction()
-              onZoomIn()
-            },
-            onZoomOut = {
-              onInteraction()
-              onZoomOut()
-            },
-            onResetNorth = {
-              onInteraction()
-              onResetNorth()
-            },
-            onToggleGps = {
-              onInteraction()
-              onToggleGpsTracking()
-            },
-            onResetCenter = {
-              onInteraction()
-              onResetCenter()
-            },
-            onDropWaypoint = {
-              onInteraction()
-              onAddWaypoint(
-                "WP-${uiState.waypoints.size + 1}",
-                uiState.centerLat,
-                uiState.centerLon,
-              )
-            },
-            modifier = Modifier.align(if (useCompactHorizontal) Alignment.BottomEnd else Alignment.CenterEnd),
-          )
-        }
-
-        // Persistent Bottom Quick-Toggle Layer Dock + Doppler/ADS-B Live Feed Bar + Aircraft Inspector
-        MapBottomLayerDockCluster(
-          baseLayer = uiState.baseLayer,
-          activeLayers = uiState.activeLayers,
-          selectedDopplerSite = uiState.selectedDopplerSite,
-          dopplerOpacity = uiState.dopplerOpacity,
-          adsbTrackCount = uiState.adsbTracks.size,
-          isLoadingAdsb = uiState.isLoadingAdsb,
-          adsbAutoRefreshEnabled = uiState.adsbAutoRefreshEnabled,
-          adsbLastUpdatedEpochMs = uiState.adsbLastUpdatedEpochMs,
-          adsbStatusNote = uiState.adsbStatusNote,
-          selectedTrack = selectedTrack,
+        // Hawaii Island Operations District Rail + Quad Command + Multi-Agency Ops Deck + Camera Wall
+        BigIslandOperationsRail(
+          selectedDistrict = uiState.selectedDistrict,
+          splitMode = uiState.splitMode,
+          alertCount = uiState.nwsAlerts.size,
+          correlationCount = uiState.correlations.size,
           palette = palette,
-          onCycleBaseLayer = {
+          onSelectDistrict = { district ->
             onInteraction()
-            val all = BaseMapLayerType.entries
-            onSelectBaseLayer(all[(all.indexOf(uiState.baseLayer) + 1) % all.size])
+            onSelectDistrict(district)
           },
-          onToggleLayer = { layer ->
+          onActivateOpsMode = {
             onInteraction()
-            onToggleLayer(layer)
+            onActivateHawaiiOpsMode()
           },
-          onSelectDopplerSite = { site ->
+          onToggleQuadCommand = {
             onInteraction()
-            onSelectDopplerSite(site)
+            onToggleQuadCommand()
           },
-          onChangeDopplerOpacity = onChangeDopplerOpacity,
-          onRefreshDoppler = {
+          onOpenOpsDeck = {
             onInteraction()
-            onRefreshDoppler()
+            showOpsDeck = true
           },
-          onToggleAdsbAutoRefresh = {
+          onOpenCameraWall = {
             onInteraction()
-            onToggleAdsbAutoRefresh()
-          },
-          onRefreshAdsb = {
-            onInteraction()
-            onRefreshAdsb()
-          },
-          onCenterOnTrack = { track ->
-            onInteraction()
-            onCenterOnAdsbTrack(track)
-          },
-          onDismissSelectedTrack = { onSelectAdsbTrack(null) },
-          onOpenAllLayersDrawer = {
-            onInteraction()
-            showLayerDrawer = true
+            showCameraWall = true
           },
         )
+
+        uiState.weatherOpsBanner?.let { bannerText ->
+          Surface(
+            color = AlertWarning.copy(alpha = 0.24f),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, AlertWarning),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 10.dp, vertical = 2.dp)
+              .testTag("map_weather_ops_banner"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = bannerText,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.hudInk,
+                modifier = Modifier.weight(1f),
+              )
+              IconButton(
+                onClick = onClearWeatherBanner,
+                modifier = Modifier.size(32.dp).testTag("map_weather_ops_banner_dismiss"),
+              ) {
+                Icon(Icons.Filled.Close, contentDescription = "Dismiss operational banner", tint = palette.hudInk, modifier = Modifier.size(16.dp))
+              }
+            }
+          }
+        }
+
+        // Unobstructed middle & bottom viewport zone: Right Navigation Rail + Bottom Layer Dock
+        if (uiState.splitMode != MapSplitMode.QUAD_TACTICAL) {
+          BoxWithConstraints(
+            modifier = Modifier
+              .weight(1f)
+              .fillMaxWidth(),
+          ) {
+            val useCompactHorizontal = maxHeight < 420.dp
+            MapBottomLayerDockCluster(
+              baseLayer = uiState.baseLayer,
+              activeLayers = uiState.activeLayers,
+              selectedSatelliteLayer = uiState.selectedSatelliteLayer,
+              satelliteFeedStatus = satelliteFeedStatus,
+              selectedDopplerSite = uiState.selectedDopplerSite,
+              dopplerOpacity = uiState.dopplerOpacity,
+              dopplerFeedStatus = dopplerFeedStatus,
+              adsbTrackCount = uiState.adsbTracks.size,
+              isLoadingAdsb = uiState.isLoadingAdsb,
+              adsbAutoRefreshEnabled = uiState.adsbAutoRefreshEnabled,
+              adsbLastUpdatedEpochMs = uiState.adsbLastUpdatedEpochMs,
+              adsbStatusNote = uiState.adsbStatusNote,
+              selectedTrack = selectedTrack,
+              palette = palette,
+              onCycleBaseLayer = {
+                onInteraction()
+                val all = BaseMapLayerType.entries
+                onSelectBaseLayer(all[(all.indexOf(uiState.baseLayer) + 1) % all.size])
+              },
+              onToggleLayer = { layer ->
+                onInteraction()
+                onToggleLayer(layer)
+              },
+              onSelectSatelliteLayer = { layer ->
+                onInteraction()
+                onSelectSatelliteLayer(layer)
+              },
+              onRefreshSatellite = {
+                onInteraction()
+                onRefreshSatellite()
+              },
+              onSelectDopplerSite = { site ->
+                onInteraction()
+                onSelectDopplerSite(site)
+              },
+              onChangeDopplerOpacity = onChangeDopplerOpacity,
+              onRefreshDoppler = {
+                onInteraction()
+                onRefreshDoppler()
+              },
+              onToggleAdsbAutoRefresh = {
+                onInteraction()
+                onToggleAdsbAutoRefresh()
+              },
+              onRefreshAdsb = {
+                onInteraction()
+                onRefreshAdsb()
+              },
+              onCenterOnTrack = { track ->
+                onInteraction()
+                onCenterOnAdsbTrack(track)
+              },
+              onDismissSelectedTrack = { onSelectAdsbTrack(null) },
+              onOpenAllLayersDrawer = {
+                onInteraction()
+                showLayerDrawer = true
+              },
+              modifier = Modifier.align(Alignment.BottomCenter),
+            )
+            if (!useCompactHorizontal || selectedTrack == null) {
+              MapRightControlRail(
+                rotationDeg = uiState.rotationDeg,
+                isTrackingGps = uiState.isTrackingGps,
+                palette = palette,
+                compactHorizontal = useCompactHorizontal,
+                onZoomIn = {
+                  onInteraction()
+                  onZoomIn()
+                },
+                onZoomOut = {
+                  onInteraction()
+                  onZoomOut()
+                },
+                onResetNorth = {
+                  onInteraction()
+                  onResetNorth()
+                },
+                onToggleGps = {
+                  onInteraction()
+                  onToggleGpsTracking()
+                },
+                onResetCenter = {
+                  onInteraction()
+                  onResetCenter()
+                },
+                onDropWaypoint = {
+                  onInteraction()
+                  onAddWaypoint(
+                    "WP-${uiState.waypoints.size + 1}",
+                    uiState.centerLat,
+                    uiState.centerLon,
+                  )
+                },
+                modifier = Modifier
+                  .align(if (useCompactHorizontal) Alignment.TopEnd else Alignment.CenterEnd)
+                  .padding(horizontal = 10.dp, vertical = 4.dp),
+              )
+            }
+          }
+        }
       }
+    }
+
+    // Floating GoAkamai Camera Popup Card (does not squeeze map controls on compact screens)
+    selectedCamera?.let { cam ->
+      GoAkamaiCameraPopupCard(
+        camera = cam,
+        palette = palette,
+        onJumpToCameraWall = {
+          onInteraction()
+          showCameraWall = true
+        },
+        onCenterOnCamera = {
+          onInteraction()
+          onViewportChanged(cam.latitude, cam.longitude, uiState.zoomLevel.coerceAtLeast(12.2f), 0f)
+        },
+        onDismiss = { onSelectCamera(null) },
+        modifier = Modifier
+          .align(Alignment.Center)
+          .windowInsetsPadding(WindowInsets.safeDrawing)
+          .padding(horizontal = 14.dp),
+      )
     }
 
     if (showLayerDrawer) {
@@ -676,6 +868,8 @@ fun FullScreenGeospatialViewer(
         onSaveVault = onSaveVault,
         onRestoreVault = onRestoreVault,
         onDismiss = { showLayerDrawer = false },
+        selectedSatelliteLayer = uiState.selectedSatelliteLayer,
+        onSelectSatelliteLayer = onSelectSatelliteLayer,
         selectedDopplerSite = uiState.selectedDopplerSite,
         dopplerOpacity = uiState.dopplerOpacity,
         adsbTrackCount = uiState.adsbTracks.size,
@@ -700,6 +894,47 @@ fun FullScreenGeospatialViewer(
     if (uiState.isLegendOpen) {
       AirspaceLegendDialog(onDismiss = { onToggleLegend(false) })
     }
+
+    if (showOpsDeck) {
+      MultiAgencyOpsDeckDialog(
+        uiState = uiState,
+        onFocusCoordinates = { lat, lon, zoom ->
+          onViewportChanged(lat, lon, zoom, 0f)
+        },
+        onSelectCamera = { camId -> onSelectCamera(camId) },
+        onToggleRule = onToggleRule,
+        onTriggerRuleDrill = onTriggerRuleDrill,
+        onToggleHdotCategory = onToggleHdotCategory,
+        onToggleGoAkamaiCategory = onToggleGoAkamaiCategory,
+        onToggleEmergencyCategory = onToggleEmergencyCategory,
+        onUpdateTrafficConfig = onUpdateTrafficConfig,
+        onSelectDopplerProduct = onSelectDopplerProduct,
+        onSelectForecastLayer = onSelectForecastLayer,
+        onSelectGoesBand = onSelectGoesBand,
+        onRefreshMultiAgency = onRefreshMultiAgency,
+        onOpenSecretManager = onOpenSecretManager,
+        onDismiss = { showOpsDeck = false },
+      )
+    }
+
+    if (showCameraWall) {
+      GoAkamaiCameraWallDialog(
+        cameras = uiState.goAkamaiCameras,
+        onSelectCameraOnMap = { cam ->
+          onSelectCamera(cam.id)
+          onViewportChanged(cam.latitude, cam.longitude, uiState.zoomLevel.coerceAtLeast(12.2f), 0f)
+        },
+        onDismiss = { showCameraWall = false },
+      )
+    }
+
+    if (showAttributionDialog) {
+      SourceAttributionHealthDialog(
+        attributions = uiState.layerAttributions,
+        onRefreshAll = onRefreshMultiAgency,
+        onDismiss = { showAttributionDialog = false },
+      )
+    }
   }
 }
 
@@ -714,6 +949,13 @@ private fun GeospatialCanvasPane(
   onViewportChanged: (Double, Double, Float, Float) -> Unit,
   onZoomIn: () -> Unit,
   onSelectAdsbTrack: (String?) -> Unit,
+  onSelectCamera: (String?) -> Unit = {},
+  paneDomain: OperationalDomain? = null,
+  paneAttribution: LayerAttribution? = null,
+  onExpandPane: (() -> Unit)? = null,
+  paneExpandTestTag: String? = null,
+  onSatelliteStatusChanged: (MapFeedLoadStatus) -> Unit = {},
+  onDopplerStatusChanged: (MapFeedLoadStatus) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var canvasSize by remember { mutableStateOf(IntSize(768, 768)) }
@@ -725,15 +967,78 @@ private fun GeospatialCanvasPane(
   val latestOnViewportChanged by rememberUpdatedState(onViewportChanged)
   val latestOnZoomIn by rememberUpdatedState(onZoomIn)
   val latestOnSelectAdsbTrack by rememberUpdatedState(onSelectAdsbTrack)
+  val latestOnSelectCamera by rememberUpdatedState(onSelectCamera)
 
-  // Debounce viewport-aligned NOAA Doppler WMS URL with aspect-matched dimensions
-  var debouncedRadarUrl by remember {
+  val useSatellite = showGibsUnderlay || uiState.baseLayer == BaseMapLayerType.SATELLITE_IMAGERY
+
+  // Debounced, viewport-aligned resilient NASA GIBS & NOAA GOES-West satellite URL chain
+  var debouncedSatelliteUrls by remember {
+    val (satW, satH) = MapViewportMath.aspectMatchedWmsDimensions(
+      canvasSize.width.toFloat(),
+      canvasSize.height.toFloat(),
+      maxDim = 1024,
+    )
+    mutableStateOf(
+      NasaGibsUrlBuilder.buildResilientViewportUrls(
+        bounds = MapViewportMath.computeViewportBounds(
+          centerLat = uiState.centerLat,
+          centerLon = uiState.centerLon,
+          zoomLevel = uiState.zoomLevel,
+          widthPx = canvasSize.width.toFloat(),
+          heightPx = canvasSize.height.toFloat(),
+        ),
+        width = satW,
+        height = satH,
+        layer = uiState.selectedSatelliteLayer,
+        isoDate = uiState.selectedGibsDate,
+        cacheBuster = uiState.satelliteCacheBuster,
+      ),
+    )
+  }
+
+  LaunchedEffect(
+    useSatellite,
+    uiState.selectedSatelliteLayer,
+    uiState.selectedGibsDate,
+    uiState.satelliteCacheBuster,
+    uiState.centerLat,
+    uiState.centerLon,
+    uiState.zoomLevel,
+    canvasSize,
+  ) {
+    if (!useSatellite) return@LaunchedEffect
+    delay(260L)
+    val bounds = MapViewportMath.computeViewportBounds(
+      centerLat = uiState.centerLat,
+      centerLon = uiState.centerLon,
+      zoomLevel = uiState.zoomLevel,
+      widthPx = canvasSize.width.toFloat(),
+      heightPx = canvasSize.height.toFloat(),
+    )
+    val (satW, satH) = MapViewportMath.aspectMatchedWmsDimensions(
+      canvasSize.width.toFloat(),
+      canvasSize.height.toFloat(),
+      maxDim = 1024,
+    )
+    debouncedSatelliteUrls = NasaGibsUrlBuilder.buildResilientViewportUrls(
+      bounds = bounds,
+      width = satW,
+      height = satH,
+      layer = uiState.selectedSatelliteLayer,
+      isoDate = uiState.selectedGibsDate,
+      cacheBuster = uiState.satelliteCacheBuster,
+    )
+  }
+
+  // Debounced, viewport-aligned resilient NOAA Doppler WMS URL chain (respects DopplerRadarProduct)
+  var debouncedRadarUrls by remember {
     val (wmsW, wmsH) = MapViewportMath.aspectMatchedWmsDimensions(
       canvasSize.width.toFloat(),
       canvasSize.height.toFloat(),
     )
     mutableStateOf(
-      HawaiiDopplerUrlBuilder.buildViewportWmsRadarUrl(
+      WeatherForecastUrlBuilder.buildDopplerProductUrls(
+        product = uiState.selectedDopplerProduct,
         site = uiState.selectedDopplerSite,
         bounds = MapViewportMath.computeViewportBounds(
           centerLat = uiState.centerLat,
@@ -749,9 +1054,17 @@ private fun GeospatialCanvasPane(
     )
   }
 
+  val showForecastUnderlay = uiState.selectedForecastLayer != WeatherForecastLayer.NONE &&
+    (paneDomain == null || paneDomain == OperationalDomain.WEATHER)
+
+  var debouncedForecastUrls by remember {
+    mutableStateOf<List<String>>(emptyList())
+  }
+
   LaunchedEffect(
     showDopplerUnderlay,
     uiState.selectedDopplerSite,
+    uiState.selectedDopplerProduct,
     uiState.centerLat,
     uiState.centerLon,
     uiState.zoomLevel,
@@ -771,8 +1084,43 @@ private fun GeospatialCanvasPane(
       canvasSize.width.toFloat(),
       canvasSize.height.toFloat(),
     )
-    debouncedRadarUrl = HawaiiDopplerUrlBuilder.buildViewportWmsRadarUrl(
+    debouncedRadarUrls = WeatherForecastUrlBuilder.buildDopplerProductUrls(
+      product = uiState.selectedDopplerProduct,
       site = uiState.selectedDopplerSite,
+      bounds = bounds,
+      width = wmsW,
+      height = wmsH,
+      cacheBuster = uiState.dopplerCacheBuster,
+    )
+  }
+
+  LaunchedEffect(
+    showForecastUnderlay,
+    uiState.selectedForecastLayer,
+    uiState.centerLat,
+    uiState.centerLon,
+    uiState.zoomLevel,
+    uiState.dopplerCacheBuster,
+    canvasSize,
+  ) {
+    if (!showForecastUnderlay) {
+      debouncedForecastUrls = emptyList()
+      return@LaunchedEffect
+    }
+    delay(320L)
+    val bounds = MapViewportMath.computeViewportBounds(
+      centerLat = uiState.centerLat,
+      centerLon = uiState.centerLon,
+      zoomLevel = uiState.zoomLevel,
+      widthPx = canvasSize.width.toFloat(),
+      heightPx = canvasSize.height.toFloat(),
+    )
+    val (wmsW, wmsH) = MapViewportMath.aspectMatchedWmsDimensions(
+      canvasSize.width.toFloat(),
+      canvasSize.height.toFloat(),
+    )
+    debouncedForecastUrls = WeatherForecastUrlBuilder.buildForecastOverlayUrls(
+      forecastLayer = uiState.selectedForecastLayer,
       bounds = bounds,
       width = wmsW,
       height = wmsH,
@@ -796,6 +1144,30 @@ private fun GeospatialCanvasPane(
             latestOnInteraction()
             val s = latestUiState
             val sz = latestCanvasSize
+            val showCamerasHere = (paneDomain == null || paneDomain == OperationalDomain.TRANSPORTATION) &&
+              GoAkamaiOverlayCategory.TRAFFIC_CAMERAS in s.activeGoAkamaiCategories
+            val camHit = if (showCamerasHere) {
+              findNearestGoAkamaiCamera(
+                tapX = offset.x,
+                tapY = offset.y,
+                cameras = s.goAkamaiCameras,
+                centerLat = s.centerLat,
+                centerLon = s.centerLon,
+                zoomLevel = s.zoomLevel,
+                rotationDeg = s.rotationDeg,
+                widthPx = sz.width.toFloat(),
+                heightPx = sz.height.toFloat(),
+                maxRadiusPx = hitRadiusPx,
+              )
+            } else {
+              null
+            }
+            if (camHit != null) {
+              latestOnSelectAdsbTrack(null)
+              latestOnSelectCamera(camHit.id)
+              return@detectTapGestures
+            }
+            latestOnSelectCamera(null)
             if (GeospatialLayerType.ADSB_TRAFFIC in s.activeLayers && s.adsbTracks.isNotEmpty()) {
               val hit = MapViewportMath.findNearestTrack(
                 tapX = offset.x,
@@ -838,25 +1210,17 @@ private fun GeospatialCanvasPane(
         }
       },
   ) {
-    val useSatellite = showGibsUnderlay || uiState.baseLayer == BaseMapLayerType.SATELLITE_IMAGERY
     if (useSatellite) {
-      val gibsUrl = remember(uiState.centerLat, uiState.centerLon, uiState.zoomLevel, uiState.selectedGibsDate) {
-        NasaGibsUrlBuilder.buildWmsSnapshotUrl(
-          centerLat = uiState.centerLat,
-          centerLon = uiState.centerLon,
-          halfSpanDeg = (1.6 / 2.0.pow(uiState.zoomLevel - 9.0)).coerceIn(0.08, 1.5),
-          isoDate = uiState.selectedGibsDate,
-          zoomLevel = uiState.zoomLevel,
-        )
-      }
-      AsyncImage(
-        model = gibsUrl,
-        contentDescription = "NASA GIBS satellite imagery layer",
-        contentScale = ContentScale.Crop,
-        alpha = 0.48f,
+      ResilientMapAsyncImage(
+        urls = debouncedSatelliteUrls,
+        contentDescription = "${uiState.selectedSatelliteLayer.label} viewport-aligned satellite imagery",
+        contentScale = ContentScale.FillBounds,
+        alpha = if (uiState.baseLayer == BaseMapLayerType.SATELLITE_IMAGERY) 0.84f else 0.58f,
+        onStatusChanged = onSatelliteStatusChanged,
         modifier = Modifier
           .fillMaxSize()
-          .graphicsLayer { rotationZ = uiState.rotationDeg },
+          .graphicsLayer { rotationZ = uiState.rotationDeg }
+          .testTag("map_satellite_imagery_layer"),
       )
     } else if (uiState.baseLayer == BaseMapLayerType.OPEN_STREET_MAP ||
       uiState.baseLayer == BaseMapLayerType.MARINE_NAV_CHART
@@ -868,7 +1232,7 @@ private fun GeospatialCanvasPane(
         model = tileUrl,
         contentDescription = "OpenStreetMap raster tile layer",
         contentScale = ContentScale.Crop,
-        alpha = 0.44f,
+        alpha = 0.52f,
         modifier = Modifier
           .fillMaxSize()
           .graphicsLayer { rotationZ = uiState.rotationDeg },
@@ -890,15 +1254,29 @@ private fun GeospatialCanvasPane(
     }
 
     if (showDopplerUnderlay) {
-      AsyncImage(
-        model = debouncedRadarUrl,
-        contentDescription = "Viewport-aligned NOAA Hawaii Doppler radar reflectivity layer",
+      ResilientMapAsyncImage(
+        urls = debouncedRadarUrls,
+        contentDescription = "Viewport-aligned NOAA Hawaii Doppler ${uiState.selectedDopplerProduct.label} layer",
         contentScale = ContentScale.FillBounds,
         alpha = uiState.dopplerOpacity,
+        onStatusChanged = onDopplerStatusChanged,
         modifier = Modifier
           .fillMaxSize()
           .graphicsLayer { rotationZ = uiState.rotationDeg }
           .testTag("map_doppler_radar_image"),
+      )
+    }
+
+    if (showForecastUnderlay && debouncedForecastUrls.isNotEmpty()) {
+      ResilientMapAsyncImage(
+        urls = debouncedForecastUrls,
+        contentDescription = "Viewport-aligned ${uiState.selectedForecastLayer.label} forecast overlay",
+        contentScale = ContentScale.FillBounds,
+        alpha = 0.55f,
+        modifier = Modifier
+          .fillMaxSize()
+          .graphicsLayer { rotationZ = uiState.rotationDeg }
+          .testTag("map_forecast_overlay_image"),
       )
     }
 
@@ -1100,15 +1478,75 @@ private fun GeospatialCanvasPane(
           )
         }
 
-        // 1c. Mission Layers, Geofences, Lightning & BTAM Convergence Points
+        // 1c. Mission Layers, Geofences, Lightning & Multi-Agency Watch Convergence Points
         drawMissionAndGeofenceLayers(
           activeLayers = uiState.activeLayers,
           geofenceAlerts = uiState.geofenceAlerts,
-          btamConvergences = uiState.btamCase.convergencePoints,
+          watchConvergences = uiState.watchState.convergencePoints,
           project = ::project,
           isInFrustum = ::isInFrustum,
           pxPerDeg = pxPerDeg,
         )
+
+        // 1d. Hawaii Multi-Agency Layers (HDOT/Traffic, NWS Schematic Polygons, Emergency Mgmt, Airports, GoAkamai Cams)
+        if (paneDomain == null || paneDomain == OperationalDomain.TRANSPORTATION) {
+          drawHdotAndTrafficCorridors(
+            corridors = uiState.hdotCorridors,
+            trafficConfig = uiState.trafficConfig,
+            activeHdotCategories = uiState.activeHdotCategories,
+            activeGoAkamaiCategories = uiState.activeGoAkamaiCategories,
+            rotationDeg = uiState.rotationDeg,
+            labelPaint = labelPaint,
+            labelBgPaint = labelBgPaint,
+            project = ::project,
+            isInFrustum = ::isInFrustum,
+          )
+        }
+        if (paneDomain == null || paneDomain == OperationalDomain.WEATHER) {
+          drawNwsWeatherSchematic(
+            alerts = uiState.nwsAlerts,
+            rotationDeg = uiState.rotationDeg,
+            labelPaint = labelPaint,
+            labelBgPaint = labelBgPaint,
+            project = ::project,
+            isInFrustum = ::isInFrustum,
+          )
+        }
+        if (paneDomain == null || paneDomain == OperationalDomain.TRANSPORTATION || paneDomain == OperationalDomain.WEATHER) {
+          drawEmergencyManagementLayer(
+            nodes = uiState.emergencyNodes,
+            activeCategories = uiState.activeEmergencyCategories,
+            pxPerDeg = pxPerDeg,
+            rotationDeg = uiState.rotationDeg,
+            labelPaint = labelPaint,
+            labelBgPaint = labelBgPaint,
+            project = ::project,
+            isInFrustum = ::isInFrustum,
+          )
+        }
+        if (paneDomain == null || paneDomain == OperationalDomain.AVIATION) {
+          drawAirportOpsMarkers(
+            airports = uiState.airports,
+            rotationDeg = uiState.rotationDeg,
+            labelPaint = labelPaint,
+            labelBgPaint = labelBgPaint,
+            project = ::project,
+            isInFrustum = ::isInFrustum,
+          )
+        }
+        if ((paneDomain == null || paneDomain == OperationalDomain.TRANSPORTATION) &&
+          GoAkamaiOverlayCategory.TRAFFIC_CAMERAS in uiState.activeGoAkamaiCategories
+        ) {
+          drawGoAkamaiCameraMarkers(
+            cameras = uiState.goAkamaiCameras,
+            selectedCameraId = uiState.selectedCameraId,
+            rotationDeg = uiState.rotationDeg,
+            labelPaint = labelPaint,
+            labelBgPaint = labelBgPaint,
+            project = ::project,
+            isInFrustum = ::isInFrustum,
+          )
+        }
 
         // 6. Device GPS Fix
         uiState.deviceFix?.let { fix ->
@@ -1124,22 +1562,56 @@ private fun GeospatialCanvasPane(
       drawReticle(palette.legendAccent)
     }
 
-    // Minimal Corner Pane Tag (only visible in split-screen modes to avoid overlapping bottom dock)
+    // Operational Pane Header + Live Source Attribution Badge + Expand Control (visible in Split/Quad modes)
     if (uiState.splitMode != MapSplitMode.SINGLE) {
       Surface(
-        color = palette.hudSurface,
-        shape = RoundedCornerShape(8.dp),
+        color = palette.hudSurface.copy(alpha = 0.92f),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, (paneDomain?.accentColor ?: palette.legendAccent).copy(alpha = 0.7f)),
         modifier = Modifier
-          .align(Alignment.TopStart)
-          .padding(8.dp),
+          .align(Alignment.BottomStart)
+          .padding(6.dp),
       ) {
-        Text(
-          text = paneTitle,
-          style = MaterialTheme.typography.labelSmall,
-          color = palette.hudInk,
-          fontWeight = FontWeight.SemiBold,
+        Row(
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Column {
+            Text(
+              text = paneTitle,
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.hudInk,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+            )
+            paneAttribution?.let { attr ->
+              Text(
+                text = "Source: ${attr.sourceAgency} · ${attr.reliability.label}",
+                style = MaterialTheme.typography.labelSmall,
+                color = paneDomain?.accentColor ?: palette.legendAccent,
+                maxLines = 1,
+              )
+            }
+          }
+          if (onExpandPane != null) {
+            Box(
+              modifier = Modifier
+                .size(26.dp)
+                .background(palette.legendAccent.copy(alpha = 0.2f), RoundedCornerShape(6.dp))
+                .clickable(onClick = onExpandPane)
+                .then(if (paneExpandTestTag != null) Modifier.testTag(paneExpandTestTag) else Modifier),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Filled.OpenInFull,
+                contentDescription = "Expand $paneTitle to full screen",
+                tint = palette.hudInk,
+                modifier = Modifier.size(14.dp),
+              )
+            }
+          }
+        }
       }
     }
   }

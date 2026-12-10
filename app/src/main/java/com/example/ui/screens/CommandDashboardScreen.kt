@@ -61,16 +61,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.btam.BtamDashboardPanel
 import com.example.bystander.BystanderQueueItem
 import com.example.data.DicmPhase
 import com.example.data.OrchidlandDicmData
+import com.example.groundops.coop.OpsPosture
+import com.example.groundops.data.ResourceKey
+import com.example.groundops.hud.GroundOpsCommandHubPanel
+import com.example.groundops.proto.HazardType
+import com.example.groundops.proto.HubSite
+import com.example.watch.MultiAgencyWatchDashboardPanel
+import com.example.watch.WatchCategory
 import com.example.model.EmblemSitemapSpoke
 import com.example.model.EmblemWheelMode
 import com.example.model.HawaiiAirspaceReference
 import com.example.model.HiloDowntownCamReference
 import com.example.model.IslandRole
 import com.example.model.MitigationStatus
+import com.example.model.PlanetaryOrbitalMode
 import com.example.model.SnaSignature
 import com.example.model.TaskAgentArchetype
 import com.example.model.ThreatRecord
@@ -83,6 +90,7 @@ import com.example.tools.FaradayTelemetryInput
 import com.example.tools.ShieldSubTab
 import com.example.ui.CommandSubTab
 import com.example.ui.ForensicUiState
+import com.example.ui.PrimaryDestination
 import com.example.ui.ThreatUiState
 import com.example.ui.components.EmptySectorStateCard
 import com.example.ui.components.IslandTone
@@ -123,10 +131,23 @@ fun CommandDashboardScreen(
   onUpdateFaraday: (FaradayTelemetryInput) -> Unit = {},
   onCreateCase: (String, String, ThreatSector, Double, Double, String) -> Unit = { _, _, _, _, _, _ -> },
   onOpenForensicLab: () -> Unit = {},
-  onRunBtamBriefing: () -> Unit = {},
-  onLogBtamReassessment: () -> Unit = {},
-  onSyncBtamWebhooks: () -> Unit = {},
+  onScrapeLiveSocialFeeds: (String?) -> Unit = {},
+  onIngestWatchPayload: (String) -> Unit = {},
+  onSelectWatchCategory: (WatchCategory?) -> Unit = {},
+  onRunWatchBriefing: () -> Unit = {},
   onLocateConvergenceOnMap: (Double, Double) -> Unit = { _, _ -> },
+  onGroundOpsCommandUnlocked: () -> Unit = {},
+  onGroundOpsLockCommand: () -> Unit = {},
+  onSubmitLoraBystanderHazard: (HazardType, Int, String) -> Unit = { _, _, _ -> },
+  onRecordHubInventoryDelta: (HubSite, ResourceKey, Long) -> Unit = { _, _, _ -> },
+  onSelectActiveFobSite: (HubSite) -> Unit = {},
+  onTriggerGroundOpsSos: () -> Unit = {},
+  onEscalateCoopPosture: (OpsPosture, String) -> Unit = { _, _ -> },
+  onVerifyStandDownToGreen: () -> Unit = {},
+  onFlushGroundOpsOutbox: () -> Unit = {},
+  onSyncLocalEdgeHub: () -> Unit = {},
+  onExportGroundOpsGeoJson: () -> Unit = {},
+  onExportGroundOpsCsv: () -> Unit = {},
   rsvpedDialogueIds: Set<String> = emptySet(),
   onToggleDialogueRsvp: (String) -> Unit = {},
   onSelectRole: (IslandRole) -> Unit = {},
@@ -138,6 +159,12 @@ fun CommandDashboardScreen(
   onPromoteAnonymousReport: (BystanderQueueItem) -> Unit = {},
   onReplyToAnonymousReport: (String, String) -> Unit = { _, _ -> },
   onOpenFullScreenRoundtable: () -> Unit = {},
+  onChangeOrbitalMode: (PlanetaryOrbitalMode) -> Unit = {},
+  onAmbientMotionPreferenceChanged: (Boolean) -> Unit = {},
+  onToggleReducedMotion: (Boolean) -> Unit = {},
+  onFocusedNodeChanged: (String?) -> Unit = {},
+  onNavigateToPrimaryDestination: (PrimaryDestination) -> Unit = {},
+  onOpenSecretManager: () -> Unit = {},
 ) {
   var showAddThreatDialog by remember { mutableStateOf(false) }
   var showCareRequestDialog by remember { mutableStateOf(false) }
@@ -189,6 +216,21 @@ fun CommandDashboardScreen(
         onToggleFullScreen = { if (it) onOpenFullScreenRoundtable() },
         onNavigateToCommandTab = onSelectSubTab,
         onOpenFullScreenMap = onOpenFullScreenMap,
+        initialAmbientMotionEnabled = forensicState.ambientOrbitEnabled,
+        orbitalMode = forensicState.orbitalMode,
+        onChangeOrbitalMode = onChangeOrbitalMode,
+        onAmbientMotionPreferenceChanged = onAmbientMotionPreferenceChanged,
+        reducedMotionEnabled = forensicState.reducedMotionEnabled,
+        onToggleReducedMotion = onToggleReducedMotion,
+        initialFocusedNodeId = forensicState.lastFocusedSatelliteId,
+        onFocusedNodeChanged = onFocusedNodeChanged,
+        activeThreatCount = activeThreatCount,
+        adsbTrackCount = forensicState.adsbTracks.size,
+        secretCount = forensicState.secretVaultState.entries.size,
+        eonetHazardCount = forensicState.eonetEvents.size,
+        onNavigateToPrimaryDestination = onNavigateToPrimaryDestination,
+        onOpenSecretManager = onOpenSecretManager,
+        onOpenAnonymousBystanderReport = onOpenAnonymousBystanderReport,
         modifier = Modifier.weight(1f).fillMaxWidth(),
       )
       CommandSubTab.OVERVIEW -> LazyColumn(
@@ -211,6 +253,42 @@ fun CommandDashboardScreen(
           )
         }
       }
+      CommandSubTab.WATCH_OPS -> MultiAgencyWatchDashboardPanel(
+        watchState = forensicState.watchState,
+        coopPostureLabel = "${forensicState.coopState.posture.name} · ${forensicState.coopState.authority.label}",
+        bystanderQueue = bystanderQueue,
+        onScrapeLiveFeeds = onScrapeLiveSocialFeeds,
+        onIngestSocialPayload = onIngestWatchPayload,
+        onSelectCategory = onSelectWatchCategory,
+        onRunGeminiWatchBriefing = onRunWatchBriefing,
+        onLocateOnMap = onLocateConvergenceOnMap,
+        onOpenAnonymousBystanderReport = onOpenAnonymousBystanderReport,
+        onPromoteAnonymousReport = onPromoteAnonymousReport,
+        onReplyToAnonymousReport = onReplyToAnonymousReport,
+      )
+      CommandSubTab.GROUND_OPS -> GroundOpsCommandHubPanel(
+        coopState = forensicState.coopState,
+        transportSnapshot = forensicState.transportSnapshot,
+        pendingOutboxCount = forensicState.pendingOutboxCount,
+        hubInventories = forensicState.hubInventories,
+        hubRegisters = forensicState.hubRegisters,
+        isCommandUnlocked = forensicState.isGroundOpsCommandUnlocked,
+        lastEdgeSync = forensicState.lastEdgeSync,
+        lastExport = forensicState.lastGroundOpsExport,
+        onCommandUnlocked = onGroundOpsCommandUnlocked,
+        onLockCommand = onGroundOpsLockCommand,
+        onSubmitLoraBystanderHazard = onSubmitLoraBystanderHazard,
+        onRecordInventoryDelta = onRecordHubInventoryDelta,
+        onSelectFobSite = onSelectActiveFobSite,
+        onTriggerSos = onTriggerGroundOpsSos,
+        onEscalatePosture = onEscalateCoopPosture,
+        onVerifiedStandDownToGreen = onVerifyStandDownToGreen,
+        onFlushOutbox = onFlushGroundOpsOutbox,
+        onSyncEdgeHub = onSyncLocalEdgeHub,
+        onExportGeoJson = onExportGroundOpsGeoJson,
+        onExportCsv = onExportGroundOpsCsv,
+        onOpenSecretVault = onOpenSecretManager,
+      )
       CommandSubTab.COMMUNITY_CARE -> LazyColumn(
         contentPadding = PaddingValues(16.dp),
         modifier = Modifier.fillMaxSize(),
@@ -220,7 +298,7 @@ fun CommandDashboardScreen(
             rsvpedDialogueIds = rsvpedDialogueIds,
             onToggleDialogueRsvp = onToggleDialogueRsvp,
             onRequestCommunityCare = { showCareRequestDialog = true },
-            onOpenBtamGuide = { onSelectSubTab(CommandSubTab.BTAM) },
+            onOpenWatchDesk = { onSelectSubTab(CommandSubTab.WATCH_OPS) },
             onOpenAnonymousBystanderReport = onOpenAnonymousBystanderReport,
             activeRole = forensicState.activeRole,
           )
@@ -295,20 +373,6 @@ fun CommandDashboardScreen(
         onOpenDicmSna = { onSelectSubTab(CommandSubTab.DICM) },
         onOpenForensicLab = onOpenForensicLab,
         onSpeakBriefing = onSpeakBriefing,
-      )
-      CommandSubTab.BTAM -> BtamDashboardPanel(
-        caseRecord = forensicState.btamCase,
-        briefingState = forensicState.btamBriefingState,
-        parsedSignalCount = forensicState.parsedSignals.size,
-        onRequestAiBriefing = onRunBtamBriefing,
-        onLogReassessment = onLogBtamReassessment,
-        onSyncWebhookSignals = onSyncBtamWebhooks,
-        onLocateConvergenceOnMap = onLocateConvergenceOnMap,
-        activeRole = forensicState.activeRole,
-        bystanderQueue = bystanderQueue,
-        onPromoteAnonymousReport = onPromoteAnonymousReport,
-        onReplyToAnonymousReport = onReplyToAnonymousReport,
-        onOpenAnonymousBystanderReport = onOpenAnonymousBystanderReport,
       )
       CommandSubTab.AIRSPACE -> HawaiiAirspacePanel(
         forensicState = forensicState,

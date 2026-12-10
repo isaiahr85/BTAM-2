@@ -33,7 +33,7 @@ object ZeroCollectionSanitizer {
 
   /**
    * Generates a 128-bit cryptographic receipt code so the bystander can check
-   * for BTAM follow-up questions without ever creating an account or disclosing identity.
+   * for Watch Desk follow-up questions without ever creating an account or disclosing identity.
    */
   fun generateAnonymousReceipt(): EphemeralReceiptCredentials {
     val bytes = ByteArray(16)

@@ -1,11 +1,12 @@
 <resources>
-    <string name="app_name">VeriScope</string>
-    <string name="app_subtitle">DICM Cyber-Physical &amp; Geospatial Operations</string>
+    <string name="app_name">AlohaIsaiah</string>
+    <string name="app_short_name">AI</string>
+    <string name="app_subtitle">AI · Planetary Mission Control &amp; Hawaiʻi Stewardship</string>
     <string name="sign_in_with_google">Sign in with Google</string>
     <string name="sign_out">Sign out</string>
-    <string name="nav_command">Command</string>
+    <string name="nav_command">Dashboard</string>
     <string name="nav_sat_feed">Sat Feed</string>
-    <string name="nav_catalog">Catalog</string>
+    <string name="nav_catalog">Radar</string>
     <string name="nav_lab">Lab</string>
     <string name="nav_intel">Intel</string>
     <string name="empty_sector_title">No Threat Records Available</string>
@@ -14,6 +15,7 @@
     <string name="load_orchidland_sample_cta">Add Sample Record</string>
     <string name="error_firebase_config">Firebase Configuration Error</string>
     <string name="startup_notice_title">Non-Affiliation, Non-Endorsement &amp; API / Webhook Notice</string>
-    <string name="startup_notice_accept_cta">I Understand — Continue at My Own Risk</string>
+    <string name="startup_notice_accept_cta">I Understand — Launch AlohaIsaiah (AI)</string>
     <string name="open_disclosures_cta">Legal Notice &amp; API / Webhook Registry</string>
+    <string name="ai_initializing_message">Initializing AlohaIsaiah (AI) Mission Control…</string>
 </resources>

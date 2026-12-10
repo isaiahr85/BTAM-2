@@ -514,7 +514,7 @@ private fun ConvergedMatrixHeaderCard(
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
   ) {
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text("VeriScope Investigative Stream Integration", style = MaterialTheme.typography.titleMedium)
+      Text("AlohaIsaiah (AI) Investigative Stream Integration", style = MaterialTheme.typography.titleMedium)
       Text(
         text = "Active Firestore records in correlated Shield sectors (Telecom, Cyber, Cognitive, Governance): $trackedCount",
         style = MaterialTheme.typography.bodySmall,

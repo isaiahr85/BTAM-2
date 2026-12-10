@@ -3,53 +3,106 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.ai.BtamBriefingUiState
 import com.example.ai.CopilotUiState
 import com.example.ai.GeoOsCopilotResponse
 import com.example.ai.GeoOsCopilotService
-import com.example.btam.BtamBaselineCaseFactory
-import com.example.btam.BtamCaseRecord
-import com.example.btam.BtamCycleOrchestrator
-import com.example.btam.InquiryTier
-import com.example.btam.MonitoringCheckpoint
-import com.example.btam.RiskConcernLevel
 import com.example.bystander.AnonymousBystanderProvider
 import com.example.bystander.BystanderQueueItem
-import com.example.bystander.toBtamAuthorizedReport
 import com.example.data.DicmPhase
 import com.example.data.MapPreferencesStore
 import com.example.data.OrchidlandDicmData
+import com.example.groundops.coop.CommandAuthority
+import com.example.groundops.coop.CoopState
+import com.example.groundops.coop.OpsPosture
+import com.example.groundops.coop.StayBehindStateMachine
+import com.example.groundops.crypto.BystanderSanitizer
+import com.example.groundops.crypto.KeystorePayloadCipher
+import com.example.groundops.data.GroundOpsDatabase
+import com.example.groundops.data.HubInventoryCrdtEngine
+import com.example.groundops.data.HubResourceSummary
+import com.example.groundops.data.HubStatusRegisterEntity
+import com.example.groundops.data.ResourceKey
+import com.example.groundops.export.GroundOpsDataExporter
+import com.example.groundops.export.GroundOpsExportResult
+import com.example.groundops.proto.HazardType
+import com.example.groundops.proto.HubSite
+import com.example.groundops.proto.PacketEnvelope
+import com.example.groundops.proto.PacketPayload
+import com.example.groundops.proto.PacketPriority
+import com.example.groundops.proto.RoleMode
+import com.example.groundops.transport.BleGattT114Driver
+import com.example.groundops.transport.EdgeSyncSummary
+import com.example.groundops.transport.LocalEdgeHttpTransport
+import com.example.groundops.transport.MeshtasticLoRaTransport
+import com.example.groundops.transport.NearbyStoreForwardTransport
+import com.example.groundops.transport.PriorityTelecomTransport
+import com.example.groundops.transport.TransportManager
+import com.example.groundops.transport.TransportSnapshot
+import com.example.groundops.transport.UsbHostT114Driver
+import com.example.watch.AiSocialScraperEngine
+import com.example.watch.MultiAgencyWatchState
+import com.example.watch.WatchBriefingUiState
+import com.example.watch.WatchCategory
 import com.example.model.AdsbTrack
+import com.example.model.AirportOperationalStatus
 import com.example.model.AirspaceAltitudeBand
+import com.example.model.AttributionReliability
 import com.example.model.BaseMapLayerType
+import com.example.model.BigIslandDistrict
+import com.example.model.CrossLayerCorrelation
+import com.example.model.DopplerRadarProduct
 import com.example.model.EmblemSitemapSpoke
 import com.example.model.EmblemWheelMode
+import com.example.model.EmergencyOperationalNode
+import com.example.model.EmergencyOverlayCategory
 import com.example.model.GeoOsReferenceCatalog
 import com.example.model.GeospatialLayerType
+import com.example.model.GoAkamaiCameraNode
+import com.example.model.GoAkamaiOverlayCategory
+import com.example.model.HdotCorridorIncident
+import com.example.model.HdotOverlayCategory
 import com.example.model.IslandRole
+import com.example.model.LayerAttribution
 import com.example.model.MapSplitMode
 import com.example.model.MapVisualThemeMode
+import com.example.model.NwsWeatherAlert
+import com.example.model.OperationalDomain
 import com.example.model.OperationalMapSnapshot
+import com.example.model.OperationalQuadPane
+import com.example.model.PlanetaryOrbitalMode
 import com.example.model.PtaNoticeInfo
+import com.example.model.Roundtable3dCatalog
 import com.example.model.RouteLeg
 import com.example.model.TemporalFilterWindow
 import com.example.model.TfrAdvisory
+import com.example.model.TrafficColorScheme
+import com.example.model.TrafficLayerConfig
+import com.example.model.TrafficProviderMode
+import com.example.model.TrafficSeverityThreshold
 import com.example.model.UserWaypoint
+import com.example.model.WeatherAutomationRuleId
+import com.example.model.WeatherForecastLayer
+import com.example.model.WeatherWebhookEventLog
 import com.example.network.DispatchResult
 import com.example.network.EonetHazardEvent
 import com.example.network.FacebookConnectorParser
 import com.example.network.GibsPreset
 import com.example.network.HawaiiAirspaceRepository
 import com.example.network.HawaiiDopplerUrlBuilder
+import com.example.network.HawaiiEmergencyManagementCatalog
 import com.example.network.HawaiiWebcamFeed
 import com.example.network.HawaiiWebcamsRepository
+import com.example.network.HdotGoAkamaiRepository
 import com.example.network.NarrativeTriageResult
 import com.example.network.NasaGibsUrlBuilder
 import com.example.network.NasaSatFeedRepository
+import com.example.network.NoaaGoesSatelliteUrlBuilder
+import com.example.network.NwsHawaiiAlertsRepository
 import com.example.network.OpenSkyAdsbRepository
 import com.example.network.ParsedSocialSignal
 import com.example.network.PtaAdvisoryParser
 import com.example.network.SampleNarrativeAiRepository
+import com.example.network.SatelliteImageryLayer
 import com.example.network.SharedHttpClient
 import com.example.network.SocialDispatchRepository
 import com.example.network.TelegramConnectorParser
@@ -84,10 +137,12 @@ import com.example.tools.OfflineCacheStats
 import com.example.tools.OrientationSensorSample
 import com.example.tools.PredictiveTilePrefetcher
 import com.example.tools.ShieldSubTab
+import com.example.tools.CrossLayerCorrelationEngine
 import com.example.tools.SnaGraphSnapshot
 import com.example.tools.StacObservation
 import com.example.tools.SunChronoEstimate
 import com.example.tools.SunChronolocationCalculator
+import com.example.tools.WeatherWebhookEngine
 import com.example.ui.theme.TextScalePreset
 import com.example.ui.theme.ThemePosture
 import java.util.Locale
@@ -106,19 +161,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class PrimaryDestination(val route: String, val label: String) {
-  COMMAND("command", "Command"),
+  COMMAND("command", "Dashboard"),
   SAT_FEED("sat_feed", "Sat Feed"),
-  CATALOG("catalog", "Catalog"),
+  CATALOG("catalog", "Radar"),
   LAB("lab", "Lab"),
   INTEL("intel", "Intel"),
 }
 
 enum class CommandSubTab(val label: String) {
-  ROUNDTABLE("3D Roundtable"),
+  ROUNDTABLE("AI Planet Hub"),
   OVERVIEW("Overview"),
+  WATCH_OPS("Watch & Scraper"),
+  GROUND_OPS("GroundOps HUD"),
   COMMUNITY_CARE("Care & Circles"),
   THREATS("7-Sector Threats"),
-  BTAM("BTAM Section X"),
   DICM("Orchidland DICM"),
   SHIELD("Digital Shield"),
   AIRSPACE("Hawaiʻi Airspace"),
@@ -126,6 +182,12 @@ enum class CommandSubTab(val label: String) {
 }
 
 data class ForensicUiState(
+  val preferencesLoaded: Boolean = false,
+  val startupDisclosureAccepted: Boolean = false,
+  val orbitalMode: PlanetaryOrbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+  val ambientOrbitEnabled: Boolean = true,
+  val reducedMotionEnabled: Boolean = false,
+  val lastFocusedSatelliteId: String? = null,
   val activeDestination: PrimaryDestination = PrimaryDestination.COMMAND,
   val commandSubTab: CommandSubTab = CommandSubTab.ROUNDTABLE,
   val themePosture: ThemePosture = ThemePosture.WARM_LIGHT,
@@ -193,6 +255,9 @@ data class ForensicUiState(
   // Live feeds
   val selectedGibsPreset: GibsPreset = NasaGibsUrlBuilder.presets.first(),
   val selectedGibsDate: String = NasaGibsUrlBuilder.defaultIsoDate(),
+  val selectedSatelliteLayer: SatelliteImageryLayer = SatelliteImageryLayer.VIIRS_SNPP,
+  val selectedGoesBand: NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand = NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.GEOCOLOR,
+  val satelliteCacheBuster: Long = 0L,
   val selectedDopplerSite: HawaiiDopplerUrlBuilder.RadarSite = HawaiiDopplerUrlBuilder.RadarSite.MRMS_HAWAII,
   val eonetEvents: List<EonetHazardEvent> = emptyList(),
   val isLoadingEonet: Boolean = false,
@@ -213,7 +278,7 @@ data class ForensicUiState(
     measuredShadowMeters = 0.55,
   ),
   val elaResult: ElaAuditResult = ErrorLevelAnalysisEngine.analyzeByteBuffer(
-    "VeriScope c2pa verified sensor probe buffer 1234567890".encodeToByteArray(),
+    "AlohaIsaiah AI c2pa verified sensor probe buffer 1234567890".encodeToByteArray(),
   ),
   val ballisticEstimate: BallisticEstimate = BallisticMetrologyEngine.estimateTrajectory(
     craterMinorCm = 12.0,
@@ -237,12 +302,144 @@ data class ForensicUiState(
   val fasReport: FaradayEvaluationReport = FaradayAuthShieldEngine.evaluateIdentityTelemetry(
     FaradayTelemetryInput(),
   ),
-  // BTAM Section X Digital Ecosystem Workspace
-  val btamCase: BtamCaseRecord = BtamBaselineCaseFactory.buildOrchidlandCase(),
-  val btamBriefingState: BtamBriefingUiState = BtamBriefingUiState.Idle,
+  // Multi-Agency Watch & AI Social Scraper Desk
+  val watchState: MultiAgencyWatchState = MultiAgencyWatchState(
+    trafficAnomalies = AiSocialScraperEngine.buildDigitalTrafficAnomalies(
+      hdotIncidents = HdotGoAkamaiRepository.defaultBigIslandCorridors(),
+      adsbTracks = emptyList(),
+      nwsAlerts = emptyList(),
+      watchItems = emptyList(),
+      loRaConnected = false,
+    ),
+  ),
+  // GroundOps Offline-First COOP, 4-Tier Failover & CRDT Hub Ledgers
+  val coopState: CoopState = CoopState(),
+  val transportSnapshot: TransportSnapshot = TransportSnapshot(),
+  val pendingOutboxCount: Int = 0,
+  val hubInventories: List<HubResourceSummary> = emptyList(),
+  val hubRegisters: List<HubStatusRegisterEntity> = emptyList(),
+  val isGroundOpsCommandUnlocked: Boolean = false,
+  val lastEdgeSync: EdgeSyncSummary? = null,
+  val lastGroundOpsExport: GroundOpsExportResult? = null,
   // On-Device Encrypted Secret Manager Vault
   val secretVaultState: SecretVaultUiState = SecretVaultUiState(),
+  // Hawaii Multi-Agency Situational Awareness Platform State
+  val selectedDistrict: BigIslandDistrict = BigIslandDistrict.BIG_ISLAND_ALL,
+  val hawaiiOpsModeEnabled: Boolean = true,
+  val activeHdotCategories: Set<HdotOverlayCategory> = HdotOverlayCategory.entries.toSet(),
+  val activeGoAkamaiCategories: Set<GoAkamaiOverlayCategory> = GoAkamaiOverlayCategory.entries.toSet(),
+  val activeEmergencyCategories: Set<EmergencyOverlayCategory> = EmergencyOverlayCategory.entries.toSet(),
+  val trafficConfig: TrafficLayerConfig = TrafficLayerConfig(),
+  val selectedDopplerProduct: DopplerRadarProduct = DopplerRadarProduct.REFLECTIVITY,
+  val selectedForecastLayer: WeatherForecastLayer = WeatherForecastLayer.NONE,
+  val hdotCorridors: List<HdotCorridorIncident> = HdotGoAkamaiRepository.defaultBigIslandCorridors(),
+  val goAkamaiCameras: List<GoAkamaiCameraNode> = HdotGoAkamaiRepository.defaultGoAkamaiAndHawaiiCameras(
+    NwsHawaiiAlertsRepository.formatHstTime(System.currentTimeMillis()),
+  ),
+  val selectedCameraId: String? = null,
+  val emergencyNodes: List<EmergencyOperationalNode> = HawaiiEmergencyManagementCatalog.operationalNodes,
+  val airports: List<AirportOperationalStatus> = HawaiiEmergencyManagementCatalog.airports,
+  val nwsAlerts: List<NwsWeatherAlert> = emptyList(),
+  val isLoadingNwsAlerts: Boolean = false,
+  val enabledWeatherRules: Set<WeatherAutomationRuleId> = WeatherAutomationRuleId.entries.toSet(),
+  val webhookEventLogs: List<WeatherWebhookEventLog> = emptyList(),
+  val weatherOpsBanner: String? = null,
+  val correlations: List<CrossLayerCorrelation> = CrossLayerCorrelationEngine.correlate(
+    corridors = HdotGoAkamaiRepository.defaultBigIslandCorridors(),
+    weatherAlerts = emptyList(),
+    tfrs = emptyList(),
+    airports = HawaiiEmergencyManagementCatalog.airports,
+    emergencyNodes = HawaiiEmergencyManagementCatalog.operationalNodes,
+    cameras = HdotGoAkamaiRepository.defaultGoAkamaiAndHawaiiCameras("Live"),
+  ),
+  val layerAttributions: List<LayerAttribution> = defaultInitialAttributions(),
+  val isLoadingMultiAgency: Boolean = false,
 )
+
+fun defaultInitialAttributions(): List<LayerAttribution> {
+  val now = System.currentTimeMillis()
+  val hst = NwsHawaiiAlertsRepository.formatHstTime(now)
+  return listOf(
+    LayerAttribution(
+      layerId = "hdot_transportation",
+      layerName = "Lane Closures & Corridors",
+      domain = OperationalDomain.TRANSPORTATION,
+      sourceAgency = "HDOT",
+      providerName = "Hawaii DOT / Statewide GIS",
+      updatedEpochMs = now,
+      updatedSummary = "Updated: $hst",
+      refreshFrequency = "1-5 min",
+      latencyMs = 42L,
+      reliability = AttributionReliability.HEALTHY,
+      priority = "High",
+    ),
+    LayerAttribution(
+      layerId = "goakamai_cameras",
+      layerName = "Traffic Cameras & Incidents",
+      domain = OperationalDomain.TRANSPORTATION,
+      sourceAgency = "GoAkamai / HDOT",
+      providerName = "GoAkamai Corridor Network",
+      updatedEpochMs = now,
+      updatedSummary = "Updated: $hst",
+      refreshFrequency = "1-3 min",
+      latencyMs = 38L,
+      reliability = AttributionReliability.HEALTHY,
+      priority = "High",
+    ),
+    LayerAttribution(
+      layerId = "nws_alerts_hi",
+      layerName = "Hawaii Weather Alerts & Radar",
+      domain = OperationalDomain.WEATHER,
+      sourceAgency = "National Weather Service",
+      providerName = "NWS Honolulu (HFO)",
+      updatedEpochMs = now,
+      updatedSummary = "Synced: $hst",
+      refreshFrequency = "1-2 min",
+      latencyMs = 54L,
+      reliability = AttributionReliability.ACTIVE,
+      priority = "Critical",
+    ),
+    LayerAttribution(
+      layerId = "noaa_goes18_hi",
+      layerName = "GOES-18 Multispectral Imagery",
+      domain = OperationalDomain.SATELLITE,
+      sourceAgency = "NOAA NESDIS",
+      providerName = "NOAA STAR / NASA GIBS",
+      updatedEpochMs = now,
+      updatedSummary = "Cadence: ~10 min",
+      refreshFrequency = "10 min",
+      latencyMs = 68L,
+      reliability = AttributionReliability.HEALTHY,
+      priority = "High",
+    ),
+    LayerAttribution(
+      layerId = "faa_opensky_airspace",
+      layerName = "FAA TFRs & Live ADS-B",
+      domain = OperationalDomain.AVIATION,
+      sourceAgency = "FAA / OpenSky",
+      providerName = "FAA TFR + OpenSky Network",
+      updatedEpochMs = now,
+      updatedSummary = "Auto 20s",
+      refreshFrequency = "20 sec",
+      latencyMs = 61L,
+      reliability = AttributionReliability.HEALTHY,
+      priority = "High",
+    ),
+    LayerAttribution(
+      layerId = "hiema_civil_defense",
+      layerName = "Evacuation Zones & Shelters",
+      domain = OperationalDomain.EMERGENCY,
+      sourceAgency = "HI-EMA / Civil Defense",
+      providerName = "Hawaiʻi County Civil Defense",
+      updatedEpochMs = now,
+      updatedSummary = "Watch Level 1",
+      refreshFrequency = "5 min",
+      latencyMs = 31L,
+      reliability = AttributionReliability.HEALTHY,
+      priority = "Critical",
+    ),
+  )
+}
 
 data class SecretVaultUiState(
   val entries: List<SecretEntry> = emptyList(),
@@ -261,6 +458,13 @@ data class SecretVaultUiState(
 
   val hasAnonymousRelayUrl: Boolean
     get() = entryForSlot(PreWiredSecretSlot.ANONYMOUS_RELAY_BASE_URL)?.secretValue?.isNotBlank() == true
+
+  val hasWeatherWebhookUrl: Boolean
+    get() = entryForSlot(PreWiredSecretSlot.WEATHER_WEBHOOK_RELAY_URL)?.secretValue?.isNotBlank() == true ||
+      hasAdvisoryWebhookUrl
+
+  val hasGoogleMapsApiKey: Boolean
+    get() = entryForSlot(PreWiredSecretSlot.GOOGLE_MAPS_API_KEY)?.secretValue?.isNotBlank() == true
 }
 
 class ForensicViewModel(application: Application) : AndroidViewModel(application) {
@@ -269,6 +473,8 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   private val airspaceRepo by lazy { HawaiiAirspaceRepository() }
   private val webcamsRepo by lazy { HawaiiWebcamsRepository() }
   private val adsbRepo by lazy { OpenSkyAdsbRepository() }
+  private val nwsAlertsRepo by lazy { NwsHawaiiAlertsRepository() }
+  private val hdotRepo by lazy { HdotGoAkamaiRepository() }
   private val stacSim by lazy { AiVectorSimulator() }
   private val dispatchRepo by lazy { SocialDispatchRepository() }
   private val locationTracker by lazy { DeviceLocationTracker(application) }
@@ -277,7 +483,48 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   private val geoVault by lazy { EncryptedGeoVault(application) }
   private val secretVault by lazy { LocalSecretVault(application) }
   private val copilotService by lazy { GeoOsCopilotService() }
-  private val btamOrchestrator by lazy { BtamCycleOrchestrator() }
+  private val groundOpsDb by lazy { GroundOpsDatabase.getInstance(application) }
+  private val groundOpsCipher by lazy { KeystorePayloadCipher(application) }
+  private val crdtEngine by lazy {
+    HubInventoryCrdtEngine(
+      db = groundOpsDb,
+      dao = groundOpsDb.crdtLedgerDao(),
+      localActorId = "PUNA-FOB-40",
+    )
+  }
+  private val stayBehindMachine by lazy { StayBehindStateMachine() }
+  private val localEdgeTransport by lazy {
+    LocalEdgeHttpTransport(
+      edgeBaseUrlProvider = {
+        _uiState.value.secretVaultState
+          .entryForSlot(PreWiredSecretSlot.EDGE_HUB_SYNC_URL)
+          ?.secretValue
+      },
+    )
+  }
+  private val priorityTelecomTransport by lazy { PriorityTelecomTransport(application) }
+  private val meshtasticLoRaTransport by lazy {
+    MeshtasticLoRaTransport(
+      usbDriver = UsbHostT114Driver(application),
+      bleDriver = BleGattT114Driver(),
+    )
+  }
+  private val nearbyStoreForwardTransport by lazy { NearbyStoreForwardTransport() }
+  private val transportManager by lazy {
+    TransportManager(
+      transports = listOf(
+        localEdgeTransport,
+        priorityTelecomTransport,
+        meshtasticLoRaTransport,
+        nearbyStoreForwardTransport,
+      ),
+      outboxDao = groundOpsDb.outboxDao(),
+      hazardLogDao = groundOpsDb.hazardLogDao(),
+      cipher = groundOpsCipher,
+      loRaTransport = meshtasticLoRaTransport,
+      nearbyTransport = nearbyStoreForwardTransport,
+    )
+  }
   val audioManager = AccessibilityAudioManager(application)
 
   private val _uiState = MutableStateFlow(
@@ -298,8 +545,17 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
         SharedHttpClient.configureDiskCache(application.cacheDir)
         prefsStore.settingsFlow.first()
       }
+      val validSavedFocus = saved.lastFocusedSatelliteId?.takeIf { id ->
+        Roundtable3dCatalog.nodesForMode(saved.orbitalMode).any { it.id == id }
+      }
       _uiState.update { state ->
         state.copy(
+          preferencesLoaded = true,
+          startupDisclosureAccepted = state.startupDisclosureAccepted || saved.startupDisclosureAccepted,
+          orbitalMode = saved.orbitalMode,
+          ambientOrbitEnabled = saved.ambientOrbitEnabled && !saved.reducedMotionEnabled,
+          reducedMotionEnabled = saved.reducedMotionEnabled,
+          lastFocusedSatelliteId = validSavedFocus,
           centerLat = saved.centerLat,
           centerLon = saved.centerLon,
           zoomLevel = saved.zoomLevel,
@@ -319,10 +575,67 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
           textScalePreset = saved.textScalePreset,
           themePosture = saved.themePosture,
           activeRole = saved.activeRole,
+          trafficConfig = state.trafficConfig.copy(
+            enabled = saved.trafficEnabled,
+            opacity = saved.trafficOpacity,
+            colorScheme = runCatching { TrafficColorScheme.valueOf(saved.trafficColorSchemeName) }
+              .getOrDefault(TrafficColorScheme.CLASSIC),
+            severityThreshold = runCatching { TrafficSeverityThreshold.valueOf(saved.trafficSeverityThresholdName) }
+              .getOrDefault(TrafficSeverityThreshold.ALL),
+            updateFrequencySec = saved.trafficUpdateFreqSec,
+          ),
         )
       }
     }
     loadEncryptedSecretVault()
+    initGroundOpsSubsystem()
+  }
+
+  private fun initGroundOpsSubsystem() {
+    viewModelScope.launch {
+      withContext(Dispatchers.IO) {
+        crdtEngine.seedBaselineIfEmpty()
+      }
+      transportManager.refreshLinkTelemetry(stayBehindMachine.state.value.posture)
+    }
+    viewModelScope.launch {
+      stayBehindMachine.state.collect { coop ->
+        _uiState.update { it.copy(coopState = coop) }
+        transportManager.refreshLinkTelemetry(coop.posture)
+      }
+    }
+    viewModelScope.launch {
+      transportManager.snapshot.collect { snap ->
+        _uiState.update { cur ->
+          val anomalies = AiSocialScraperEngine.buildDigitalTrafficAnomalies(
+            hdotIncidents = cur.hdotCorridors,
+            adsbTracks = cur.adsbTracks,
+            nwsAlerts = cur.nwsAlerts,
+            watchItems = cur.watchState.scrapedItems,
+            loRaConnected = snap.loRaConnected,
+          )
+          cur.copy(
+            transportSnapshot = snap,
+            watchState = cur.watchState.copy(trafficAnomalies = anomalies),
+          )
+        }
+      }
+    }
+    viewModelScope.launch {
+      groundOpsDb.outboxDao().observePendingCount().collect { count ->
+        _uiState.update { it.copy(pendingOutboxCount = count) }
+      }
+    }
+    viewModelScope.launch {
+      groundOpsDb.crdtLedgerDao().observeAllHubInventories().collect { summaries ->
+        _uiState.update { it.copy(hubInventories = summaries) }
+      }
+    }
+    viewModelScope.launch {
+      groundOpsDb.crdtLedgerDao().observeAllRegisters().collect { regs ->
+        _uiState.update { it.copy(hubRegisters = regs) }
+      }
+    }
   }
 
   private fun syncRuntimeRelayFromEntries(entries: List<SecretEntry>) {
@@ -330,6 +643,18 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
       .firstOrNull { it.slotKey == PreWiredSecretSlot.ANONYMOUS_RELAY_BASE_URL.slotKey }
       ?.secretValue
     AnonymousBystanderProvider.updateRuntimeRelayUrl(relayUrl)
+    val hasMapsKey = entries
+      .firstOrNull { it.slotKey == PreWiredSecretSlot.GOOGLE_MAPS_API_KEY.slotKey }
+      ?.secretValue?.isNotBlank() == true
+    val nextProvider = if (hasMapsKey) {
+      TrafficProviderMode.GOOGLE_TRAFFIC_ENHANCED
+    } else {
+      TrafficProviderMode.HDOT_GOAKAMAI_LIVE
+    }
+    _uiState.update { state ->
+      if (state.trafficConfig.providerMode == nextProvider) state
+      else state.copy(trafficConfig = state.trafficConfig.copy(providerMode = nextProvider))
+    }
   }
 
   private fun loadEncryptedSecretVault() {
@@ -521,10 +846,10 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
           commandSubTab = CommandSubTab.COMMUNITY_CARE,
         )
       }
-      EmblemSitemapSpoke.BTAM_GUIDE -> {
+      EmblemSitemapSpoke.WATCH_DESK -> {
         _uiState.value = _uiState.value.copy(
           activeDestination = PrimaryDestination.COMMAND,
-          commandSubTab = CommandSubTab.BTAM,
+          commandSubTab = CommandSubTab.WATCH_OPS,
         )
       }
       EmblemSitemapSpoke.GEO_MAP -> {
@@ -562,6 +887,58 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
+  fun acceptStartupDisclosure() {
+    _uiState.update { it.copy(startupDisclosureAccepted = true) }
+    viewModelScope.launch {
+      prefsStore.saveStartupDisclosureAccepted(true)
+    }
+  }
+
+  fun setOrbitalMode(mode: PlanetaryOrbitalMode) {
+    _uiState.update { cur ->
+      val focusStillValid = cur.lastFocusedSatelliteId?.takeIf { id ->
+        Roundtable3dCatalog.nodesForMode(mode).any { it.id == id }
+      }
+      cur.copy(orbitalMode = mode, lastFocusedSatelliteId = focusStillValid)
+    }
+    persistDashboardPrefs()
+  }
+
+  fun setAmbientOrbitEnabled(enabled: Boolean) {
+    _uiState.update { cur ->
+      cur.copy(ambientOrbitEnabled = enabled && !cur.reducedMotionEnabled)
+    }
+    persistDashboardPrefs()
+  }
+
+  fun setReducedMotionEnabled(enabled: Boolean) {
+    _uiState.update { cur ->
+      cur.copy(
+        reducedMotionEnabled = enabled,
+        ambientOrbitEnabled = if (enabled) false else cur.ambientOrbitEnabled,
+      )
+    }
+    persistDashboardPrefs()
+  }
+
+  fun setLastFocusedSatelliteId(nodeId: String?) {
+    if (_uiState.value.lastFocusedSatelliteId == nodeId) return
+    _uiState.update { it.copy(lastFocusedSatelliteId = nodeId) }
+    persistDashboardPrefs()
+  }
+
+  private fun persistDashboardPrefs() {
+    val s = _uiState.value
+    viewModelScope.launch {
+      prefsStore.saveDashboardPreferences(
+        orbitalMode = s.orbitalMode,
+        ambientOrbitEnabled = s.ambientOrbitEnabled,
+        reducedMotionEnabled = s.reducedMotionEnabled,
+        lastFocusedSatelliteId = s.lastFocusedSatelliteId,
+      )
+    }
+  }
+
   fun setThemePosture(posture: ThemePosture) {
     _uiState.value = _uiState.value.copy(themePosture = posture)
     viewModelScope.launch {
@@ -572,7 +949,8 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   fun toggleThemePosture() {
     val next = when (_uiState.value.themePosture) {
       ThemePosture.WARM_LIGHT -> ThemePosture.VOLCANIC_DARK
-      ThemePosture.VOLCANIC_DARK -> ThemePosture.WARM_LIGHT
+      ThemePosture.VOLCANIC_DARK -> ThemePosture.OLED_TACTICAL
+      ThemePosture.OLED_TACTICAL -> ThemePosture.WARM_LIGHT
       ThemePosture.SYSTEM -> ThemePosture.VOLCANIC_DARK
     }
     setThemePosture(next)
@@ -650,6 +1028,7 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     if (enabled) {
       startSensorFusion()
       syncAdsbPollingLoop()
+      refreshMultiAgencyOperations()
     } else {
       stopSensorFusion()
       stopAdsbPollingLoop()
@@ -1029,81 +1408,277 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
-  fun syncIntelSignalsToBtam() {
-    val updated = BtamBaselineCaseFactory.buildOrchidlandCase(
-      orchestrator = btamOrchestrator,
-      extraSignals = _uiState.value.parsedSignals,
-    )
-    _uiState.value = _uiState.value.copy(btamCase = updated)
+  // ---------------------------------------------------------------------------
+  // Multi-Agency Watch Desk, AI Social Scraper & Zero-PII Bystander Triage
+  // ---------------------------------------------------------------------------
+
+  fun selectWatchCategory(category: WatchCategory?) {
+    _uiState.update { cur ->
+      cur.copy(watchState = cur.watchState.copy(selectedCategory = category))
+    }
   }
 
-  fun runBtamGeminiBriefing() {
-    val caseRecord = _uiState.value.btamCase
+  fun scrapeLiveSocialFeeds(customFeedUrl: String? = null) {
     viewModelScope.launch {
-      _uiState.value = _uiState.value.copy(
-        btamBriefingState = BtamBriefingUiState.Streaming("Connecting to Gemini BTAM...", 0),
-      )
-      copilotService.runBtamBriefing(
-        caseRecord = caseRecord,
-        onProgress = { label, chars ->
-          _uiState.value = _uiState.value.copy(
-            btamBriefingState = BtamBriefingUiState.Streaming(label, chars),
-          )
-        },
-      ).onSuccess { (briefing, modelUsed) ->
-        _uiState.value = _uiState.value.copy(
-          btamBriefingState = BtamBriefingUiState.Success(briefing, modelUsed),
+      _uiState.update { cur ->
+        cur.copy(
+          watchState = cur.watchState.copy(
+            isScraping = true,
+            lastScrapeSummary = "Scraping public Hawaiʻi Mastodon, NWS, and custom feeds...",
+          ),
         )
-      }.onFailure { err ->
-        _uiState.value = _uiState.value.copy(
-          btamBriefingState = BtamBriefingUiState.Error(err.message ?: "Unable to reach Firebase AI Logic."),
+      }
+      val outcome = AiSocialScraperEngine.scrapeLivePublicFeeds(customFeedUrl = customFeedUrl)
+      _uiState.update { cur ->
+        val merged = (outcome.items + cur.watchState.scrapedItems)
+          .distinctBy { it.headline.lowercase(Locale.US) }
+          .sortedByDescending { it.riskScore }
+          .take(40)
+        val anomalies = AiSocialScraperEngine.buildDigitalTrafficAnomalies(
+          hdotIncidents = cur.hdotCorridors,
+          adsbTracks = cur.adsbTracks,
+          nwsAlerts = cur.nwsAlerts,
+          watchItems = merged,
+          loRaConnected = cur.transportSnapshot.loRaConnected,
+        )
+        val convergences = AiSocialScraperEngine.extractConvergencePoints(merged)
+        cur.copy(
+          watchState = cur.watchState.copy(
+            scrapedItems = merged,
+            trafficAnomalies = anomalies,
+            convergencePoints = convergences,
+            isScraping = false,
+            lastScrapeSummary = outcome.statusMessage,
+            lastScrapeEpochMs = System.currentTimeMillis(),
+          ),
         )
       }
     }
   }
 
-  fun logBtamReassessment() {
-    val current = _uiState.value.btamCase
-    val nextLevel = when (current.behavioralAssessment?.concernLevel) {
-      RiskConcernLevel.HIGH_URGENT -> RiskConcernLevel.MODERATE_ELEVATED
-      else -> RiskConcernLevel.LOW_CONTEXTUAL
+  fun ingestSocialPayloadToWatch(rawPayload: String) {
+    val parsed = AiSocialScraperEngine.parseGenericFeedOrWebhook(rawPayload)
+    if (parsed.isEmpty()) return
+    _uiState.update { cur ->
+      val merged = (parsed + cur.watchState.scrapedItems)
+        .distinctBy { it.headline.lowercase(Locale.US) }
+        .sortedByDescending { it.riskScore }
+        .take(40)
+      val anomalies = AiSocialScraperEngine.buildDigitalTrafficAnomalies(
+        hdotIncidents = cur.hdotCorridors,
+        adsbTracks = cur.adsbTracks,
+        nwsAlerts = cur.nwsAlerts,
+        watchItems = merged,
+        loRaConnected = cur.transportSnapshot.loRaConnected,
+      )
+      val convergences = AiSocialScraperEngine.extractConvergencePoints(merged)
+      cur.copy(
+        watchState = cur.watchState.copy(
+          scrapedItems = merged,
+          trafficAnomalies = anomalies,
+          convergencePoints = convergences,
+          lastScrapeSummary = "Ingested ${parsed.size} item(s) from operator webhook / manual stream.",
+          lastScrapeEpochMs = System.currentTimeMillis(),
+        ),
+      )
     }
-    val checkpoint = MonitoringCheckpoint(
-      escalationIndicatorsChanged = true,
-      communicationBehaviorDelta = "Supportive mediation outreach logged; communication tone stabilizing.",
-      newRiskFactors = emptyList(),
-      mitigationEffectivenessNotes = "EAP & community peer mediator engagement active.",
-      updatedConcernLevel = nextLevel,
-    )
-    val updated = btamOrchestrator.reassessCase(current, checkpoint, closeIfResolved = false)
-    _uiState.value = _uiState.value.copy(btamCase = updated)
   }
 
-  fun promoteAnonymousReportToBtam(item: BystanderQueueItem) {
-    val current = _uiState.value.btamCase
-    val authorizedReport = item.payload.toBtamAuthorizedReport()
-    val nextTier = if (item.payload.isEmergencyImminent) {
-      InquiryTier.EMERGENCY_RESPONSE
-    } else {
-      current.inquiryTier
+  fun runMultiAgencyWatchBriefing() {
+    val cur = _uiState.value
+    viewModelScope.launch {
+      _uiState.update { state ->
+        state.copy(
+          watchState = state.watchState.copy(
+            briefingState = WatchBriefingUiState.Streaming("Connecting to Gemini Watch Analyst...", 0),
+          ),
+        )
+      }
+      copilotService.runMultiAgencyWatchBriefing(
+        coopPostureLabel = "${cur.coopState.posture.name} (${cur.coopState.authority.label})",
+        scrapedItems = cur.watchState.scrapedItems,
+        trafficAnomalies = cur.watchState.trafficAnomalies,
+        onProgress = { label, chars ->
+          _uiState.update { state ->
+            state.copy(
+              watchState = state.watchState.copy(
+                briefingState = WatchBriefingUiState.Streaming(label, chars),
+              ),
+            )
+          }
+        },
+      ).onSuccess { (briefing, modelUsed) ->
+        _uiState.update { state ->
+          state.copy(
+            watchState = state.watchState.copy(
+              briefingState = WatchBriefingUiState.Success(briefing, modelUsed),
+            ),
+          )
+        }
+      }.onFailure { err ->
+        _uiState.update { state ->
+          state.copy(
+            watchState = state.watchState.copy(
+              briefingState = WatchBriefingUiState.Error(err.message ?: "Unable to reach Firebase AI Logic."),
+            ),
+          )
+        }
+      }
     }
-    val nextAssessment = if (item.payload.isEmergencyImminent) {
-      current.behavioralAssessment?.copy(concernLevel = RiskConcernLevel.IMMINENT_EMERGENCY)
-    } else {
-      current.behavioralAssessment
+  }
+
+  fun promoteAnonymousReportToWatch(item: BystanderQueueItem) {
+    val watchItem = AiSocialScraperEngine.fromAnonymousBystander(item.payload)
+    _uiState.update { cur ->
+      val merged = (listOf(watchItem) + cur.watchState.scrapedItems).distinctBy { it.id }.take(40)
+      val anomalies = AiSocialScraperEngine.buildDigitalTrafficAnomalies(
+        hdotIncidents = cur.hdotCorridors,
+        adsbTracks = cur.adsbTracks,
+        nwsAlerts = cur.nwsAlerts,
+        watchItems = merged,
+        loRaConnected = cur.transportSnapshot.loRaConnected,
+      )
+      val convergences = AiSocialScraperEngine.extractConvergencePoints(merged)
+      cur.copy(
+        watchState = cur.watchState.copy(
+          scrapedItems = merged,
+          trafficAnomalies = anomalies,
+          convergencePoints = convergences,
+          lastScrapeSummary = "Promoted zero-PII bystander report (${item.payload.receiptHashSha256.take(8)}) into Multi-Agency Watch Feed.",
+        ),
+      )
     }
-    _uiState.value = _uiState.value.copy(
-      btamCase = current.copy(
-        inquiryTier = nextTier,
-        reports = listOf(authorizedReport) + current.reports,
-        behavioralAssessment = nextAssessment,
+    AnonymousBystanderProvider.previewTransport.markPromotedToWatch(item.payload.receiptHashSha256)
+  }
+
+  fun sendWatchDeskQuestionToBystander(receiptHash: String, question: String) {
+    AnonymousBystanderProvider.previewTransport.postWatchDeskQuestion(receiptHash, question)
+  }
+
+  // ---------------------------------------------------------------------------
+  // GroundOps COOP, 4-Tier Failover, CRDT Hub Ledgers & GeoJSON/CSV Export
+  // ---------------------------------------------------------------------------
+
+  fun setGroundOpsCommandUnlocked(unlocked: Boolean) {
+    _uiState.update { it.copy(isGroundOpsCommandUnlocked = unlocked) }
+  }
+
+  fun selectActiveFobSite(site: HubSite) {
+    stayBehindMachine.selectActiveFobSite(site)
+  }
+
+  fun submitLoraBystanderHazard(
+    hazardType: HazardType,
+    severity: Int,
+    rawNote: String,
+  ) {
+    val s = _uiState.value
+    val lat = s.deviceFix?.latitude ?: s.centerLat
+    val lon = s.deviceFix?.longitude ?: s.centerLon
+    val envelope = BystanderSanitizer.buildAnonymousHazardEnvelope(
+      hazardType = hazardType,
+      rawLat = lat,
+      rawLon = lon,
+      severity = severity,
+      rawNote = rawNote,
+    )
+    viewModelScope.launch {
+      transportManager.dispatch(envelope, stayBehindMachine.state.value.posture)
+    }
+  }
+
+  fun recordHubInventoryDelta(site: HubSite, resource: ResourceKey, delta: Long) {
+    viewModelScope.launch {
+      withContext(Dispatchers.IO) {
+        crdtEngine.recordDelta(site, resource, delta)
+      }
+    }
+  }
+
+  fun triggerGroundOpsSos() {
+    val s = _uiState.value
+    val lat = s.deviceFix?.latitude ?: s.centerLat
+    val lon = s.deviceFix?.longitude ?: s.centerLon
+    val sosEnvelope = PacketEnvelope(
+      createdEpochSec = System.currentTimeMillis() / 1000L,
+      roleMode = RoleMode.ROLE_SECTOR_COMMAND,
+      priority = PacketPriority.PRIORITY_LIFE_SAFETY_SOS,
+      senderCallsign = s.coopState.designatedLeadCallsign,
+      payload = PacketPayload.HazardReport(
+        hazardType = HazardType.HAZARD_CRITICAL_INFRA_WATCH,
+        latE5 = (lat * 100_000.0).toInt(),
+        lonE5 = (lon * 100_000.0).toInt(),
+        severity = 5,
+        rssiDbm = 0,
+        shortNote = "SOS ${s.coopState.activeFobSite.displayName}",
       ),
     )
-    AnonymousBystanderProvider.previewTransport.markPromotedToBtam(item.payload.receiptHashSha256)
+    viewModelScope.launch {
+      transportManager.dispatch(sosEnvelope, stayBehindMachine.state.value.posture)
+    }
   }
 
-  fun sendBtamQuestionToBystander(receiptHash: String, question: String) {
-    AnonymousBystanderProvider.previewTransport.postBtamTeamQuestion(receiptHash, question)
+  fun escalateCoopPosture(targetPosture: OpsPosture, reason: String) {
+    stayBehindMachine.escalatePosture(targetPosture, reason)
+  }
+
+  fun verifySignedStandDownToGreen() {
+    val cur = stayBehindMachine.state.value
+    val nextSeq = cur.lastAuthoritySequenceNum + 1L
+    val signedToken = stayBehindMachine.verifier.signAuthorityToken(
+      sequenceNum = nextSeq,
+      targetPostureCode = OpsPosture.GREEN.code,
+      authorityCode = CommandAuthority.COUNTY_CENTRALIZED.code,
+      activeFobSite = cur.activeFobSite,
+      designatedLeadCallsign = cur.designatedLeadCallsign,
+      reason = "Verified Civil Defense & Sector Lead stand-down to GREEN",
+    )
+    stayBehindMachine.applySignedAuthorityToken(signedToken)
+  }
+
+  fun flushGroundOpsOutbox() {
+    viewModelScope.launch {
+      transportManager.flushPendingOutbox(stayBehindMachine.state.value.posture)
+    }
+  }
+
+  fun syncWithLocalEdgeHub() {
+    viewModelScope.launch {
+      val result = withContext(Dispatchers.IO) {
+        val counters = groundOpsDb.crdtLedgerDao().getCounterDeltasSince(0L)
+        val registers = groundOpsDb.crdtLedgerDao().getRegisterDeltasSince(0L)
+        val hazards = groundOpsDb.hazardLogDao().getAllHazards()
+        localEdgeTransport.syncBidirectionalCrdt(
+          sinceEpochMs = 0L,
+          counters = counters,
+          registers = registers,
+          hazards = hazards,
+          crdtEngine = crdtEngine,
+        )
+      }
+      _uiState.update { it.copy(lastEdgeSync = result) }
+      transportManager.refreshLinkTelemetry(stayBehindMachine.state.value.posture)
+    }
+  }
+
+  fun exportGroundOpsGeoJson() {
+    viewModelScope.launch {
+      val result = withContext(Dispatchers.IO) {
+        val hazards = groundOpsDb.hazardLogDao().getAllHazards()
+        GroundOpsDataExporter.writeGeoJsonToAppExports(getApplication(), hazards)
+      }
+      _uiState.update { it.copy(lastGroundOpsExport = result) }
+    }
+  }
+
+  fun exportGroundOpsCsv() {
+    viewModelScope.launch {
+      val result = withContext(Dispatchers.IO) {
+        val summaries = _uiState.value.hubInventories
+        GroundOpsDataExporter.writeInventoriesCsvToAppExports(getApplication(), summaries)
+      }
+      _uiState.update { it.copy(lastGroundOpsExport = result) }
+    }
   }
 
   fun setAccessibilityOptions(
@@ -1133,6 +1708,31 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
 
   fun setGibsDate(isoDate: String) {
     _uiState.value = _uiState.value.copy(selectedGibsDate = isoDate)
+  }
+
+  fun resetGibsDateToLatest() {
+    _uiState.value = _uiState.value.copy(
+      selectedGibsDate = NasaGibsUrlBuilder.defaultIsoDate(),
+      satelliteCacheBuster = System.currentTimeMillis(),
+    )
+  }
+
+  fun selectSatelliteLayer(layer: SatelliteImageryLayer) {
+    _uiState.value = _uiState.value.copy(
+      selectedSatelliteLayer = layer,
+      satelliteCacheBuster = System.currentTimeMillis(),
+    )
+  }
+
+  fun selectGoesBand(band: NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand) {
+    _uiState.value = _uiState.value.copy(
+      selectedGoesBand = band,
+      satelliteCacheBuster = System.currentTimeMillis(),
+    )
+  }
+
+  fun refreshSatelliteImagery() {
+    _uiState.value = _uiState.value.copy(satelliteCacheBuster = System.currentTimeMillis())
   }
 
   fun selectDopplerSite(site: HawaiiDopplerUrlBuilder.RadarSite) {
@@ -1315,6 +1915,327 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
       val result = dispatchRepo.dispatchAdvisory(resolvedUrl, resolvedToken, message, dryRun)
       _uiState.update { it.copy(dispatchResult = result) }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hawaii Multi-Agency Situational Awareness Operations
+  // ---------------------------------------------------------------------------
+
+  fun selectBigIslandDistrict(district: BigIslandDistrict) {
+    _uiState.update { it.copy(selectedDistrict = district) }
+    updateViewport(
+      lat = district.centerLat,
+      lon = district.centerLon,
+      zoom = district.defaultZoom,
+      rotation = 0f,
+    )
+  }
+
+  fun activateHawaiiIslandOpsMode() {
+    val opsLayers = setOf(
+      GeospatialLayerType.SATELLITE_GIBS,
+      GeospatialLayerType.TOPO_TERRAIN,
+      GeospatialLayerType.DOPPLER_RADAR,
+      GeospatialLayerType.AIRSPACE_ZONES,
+      GeospatialLayerType.ADSB_TRAFFIC,
+      GeospatialLayerType.GEOFENCES,
+      GeospatialLayerType.WEBCAM_MARKERS,
+      GeospatialLayerType.MISSION_EMERGENCY,
+      GeospatialLayerType.MISSION_HAZARDS,
+    )
+    _uiState.update { cur ->
+      cur.copy(
+        hawaiiOpsModeEnabled = true,
+        selectedDistrict = BigIslandDistrict.BIG_ISLAND_ALL,
+        activeLayers = opsLayers,
+        activeHdotCategories = HdotOverlayCategory.entries.toSet(),
+        activeGoAkamaiCategories = GoAkamaiOverlayCategory.entries.toSet(),
+        activeEmergencyCategories = EmergencyOverlayCategory.entries.toSet(),
+        trafficConfig = cur.trafficConfig.copy(enabled = true),
+        weatherOpsBanner = "Hawaiʻi Island Operations Mode armed: Traffic, Doppler, GOES-18, HDOT, FAA & Flood Monitoring active.",
+      )
+    }
+    updateViewport(
+      lat = BigIslandDistrict.BIG_ISLAND_ALL.centerLat,
+      lon = BigIslandDistrict.BIG_ISLAND_ALL.centerLon,
+      zoom = BigIslandDistrict.BIG_ISLAND_ALL.defaultZoom,
+      rotation = 0f,
+    )
+    persistDisplayPrefs()
+    refreshMultiAgencyOperations()
+  }
+
+  fun toggleQuadCommandView() {
+    val next = if (_uiState.value.splitMode == MapSplitMode.QUAD_TACTICAL) {
+      MapSplitMode.SINGLE
+    } else {
+      MapSplitMode.QUAD_TACTICAL
+    }
+    setSplitMode(next)
+  }
+
+  fun expandQuadPane(pane: OperationalQuadPane) {
+    _uiState.update { cur ->
+      val boostedLayers = when (pane) {
+        OperationalQuadPane.TRANSPORTATION_UL -> cur.activeLayers + setOf(
+          GeospatialLayerType.WEBCAM_MARKERS,
+          GeospatialLayerType.TOPO_TERRAIN,
+        )
+        OperationalQuadPane.AVIATION_UR -> cur.activeLayers + setOf(
+          GeospatialLayerType.AIRSPACE_ZONES,
+          GeospatialLayerType.ADSB_TRAFFIC,
+        )
+        OperationalQuadPane.SATELLITE_LL -> cur.activeLayers + setOf(
+          GeospatialLayerType.SATELLITE_GIBS,
+        )
+        OperationalQuadPane.WEATHER_LR -> cur.activeLayers + setOf(
+          GeospatialLayerType.DOPPLER_RADAR,
+          GeospatialLayerType.LIGHTNING_CELLS,
+        )
+      }
+      cur.copy(
+        splitMode = MapSplitMode.SINGLE,
+        activeLayers = boostedLayers,
+        trafficConfig = if (pane == OperationalQuadPane.TRANSPORTATION_UL) {
+          cur.trafficConfig.copy(enabled = true)
+        } else {
+          cur.trafficConfig
+        },
+      )
+    }
+    persistDisplayPrefs()
+  }
+
+  fun toggleHdotCategory(category: HdotOverlayCategory) {
+    _uiState.update { cur ->
+      val next = if (category in cur.activeHdotCategories) {
+        cur.activeHdotCategories - category
+      } else {
+        cur.activeHdotCategories + category
+      }
+      cur.copy(activeHdotCategories = next)
+    }
+  }
+
+  fun toggleGoAkamaiCategory(category: GoAkamaiOverlayCategory) {
+    _uiState.update { cur ->
+      val next = if (category in cur.activeGoAkamaiCategories) {
+        cur.activeGoAkamaiCategories - category
+      } else {
+        cur.activeGoAkamaiCategories + category
+      }
+      cur.copy(activeGoAkamaiCategories = next)
+    }
+  }
+
+  fun toggleEmergencyCategory(category: EmergencyOverlayCategory) {
+    _uiState.update { cur ->
+      val next = if (category in cur.activeEmergencyCategories) {
+        cur.activeEmergencyCategories - category
+      } else {
+        cur.activeEmergencyCategories + category
+      }
+      cur.copy(activeEmergencyCategories = next)
+    }
+  }
+
+  fun updateTrafficConfig(config: TrafficLayerConfig) {
+    _uiState.update { it.copy(trafficConfig = config) }
+    viewModelScope.launch {
+      prefsStore.saveTrafficLayerPreferences(
+        enabled = config.enabled,
+        opacity = config.opacity,
+        colorSchemeName = config.colorScheme.name,
+        severityThresholdName = config.severityThreshold.name,
+        updateFrequencySec = config.updateFrequencySec,
+      )
+    }
+  }
+
+  fun selectCamera(cameraId: String?) {
+    _uiState.update { it.copy(selectedCameraId = cameraId) }
+  }
+
+  fun selectDopplerProduct(product: DopplerRadarProduct) {
+    _uiState.update {
+      it.copy(
+        selectedDopplerProduct = product,
+        dopplerCacheBuster = System.currentTimeMillis(),
+      )
+    }
+  }
+
+  fun selectForecastLayer(layer: WeatherForecastLayer) {
+    _uiState.update {
+      it.copy(
+        selectedForecastLayer = layer,
+        dopplerCacheBuster = System.currentTimeMillis(),
+      )
+    }
+  }
+
+  fun toggleWeatherAutomationRule(ruleId: WeatherAutomationRuleId) {
+    _uiState.update { cur ->
+      val next = if (ruleId in cur.enabledWeatherRules) {
+        cur.enabledWeatherRules - ruleId
+      } else {
+        cur.enabledWeatherRules + ruleId
+      }
+      cur.copy(enabledWeatherRules = next)
+    }
+  }
+
+  fun clearWeatherOpsBanner() {
+    _uiState.update { it.copy(weatherOpsBanner = null) }
+  }
+
+  fun triggerWeatherRuleDrill(ruleId: WeatherAutomationRuleId) {
+    val drillAlert = WeatherWebhookEngine.buildRuleDrillAlert(ruleId)
+    val cur = _uiState.value
+    val mergedAlerts = listOf(drillAlert) + cur.nwsAlerts.filterNot { it.isSimulatedDrill && it.category == drillAlert.category }
+    applyWeatherAlertsAndRunEngine(mergedAlerts, allowAutoZoom = true)
+  }
+
+  fun refreshMultiAgencyOperations() {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isLoadingMultiAgency = true, isLoadingNwsAlerts = true) }
+
+      val hdotDeferred = launch {
+        hdotRepo.fetchTransportationSnapshot()
+          .onSuccess { res ->
+            _uiState.update { cur ->
+              val updatedAttr = mergeAttributions(cur.layerAttributions, res.attributions)
+              val nextCorr = CrossLayerCorrelationEngine.correlate(
+                corridors = res.incidents,
+                weatherAlerts = cur.nwsAlerts,
+                tfrs = cur.tfrs,
+                airports = cur.airports,
+                emergencyNodes = cur.emergencyNodes,
+                cameras = res.cameras,
+              )
+              cur.copy(
+                hdotCorridors = res.incidents,
+                goAkamaiCameras = res.cameras,
+                layerAttributions = updatedAttr,
+                correlations = nextCorr,
+              )
+            }
+          }
+      }
+
+      val nwsDeferred = launch {
+        nwsAlertsRepo.fetchActiveHawaiiAlerts()
+          .onSuccess { res ->
+            _uiState.update { cur ->
+              cur.copy(
+                isLoadingNwsAlerts = false,
+                layerAttributions = mergeAttributions(cur.layerAttributions, listOf(res.attribution)),
+              )
+            }
+            val existingDrills = _uiState.value.nwsAlerts.filter { it.isSimulatedDrill }
+            val combined = res.alerts + existingDrills
+            applyWeatherAlertsAndRunEngine(combined, allowAutoZoom = false)
+          }
+          .onFailure {
+            _uiState.update { cur ->
+              val degraded = LayerAttribution(
+                layerId = "nws_alerts_hi",
+                layerName = "NWS Hawaii Alerts (Retry)",
+                domain = OperationalDomain.WEATHER,
+                sourceAgency = "National Weather Service",
+                providerName = "NWS Honolulu (HFO) API",
+                updatedEpochMs = System.currentTimeMillis(),
+                updatedSummary = "Offline · Cached schema",
+                refreshFrequency = "1-2 min",
+                latencyMs = 0L,
+                reliability = AttributionReliability.DEGRADED,
+                priority = "Critical",
+              )
+              cur.copy(
+                isLoadingNwsAlerts = false,
+                layerAttributions = mergeAttributions(cur.layerAttributions, listOf(degraded)),
+              )
+            }
+          }
+      }
+
+      hdotDeferred.join()
+      nwsDeferred.join()
+      _uiState.update { it.copy(isLoadingMultiAgency = false) }
+    }
+  }
+
+  private fun applyWeatherAlertsAndRunEngine(
+    alerts: List<NwsWeatherAlert>,
+    allowAutoZoom: Boolean,
+  ) {
+    val cur = _uiState.value
+    val plan = WeatherWebhookEngine.processAlertsThroughPipeline(
+      alerts = alerts,
+      enabledRules = cur.enabledWeatherRules,
+      cameras = cur.goAkamaiCameras,
+      outboundWebhookConfigured = cur.secretVaultState.hasWeatherWebhookUrl,
+    )
+    val nextCorrelations = CrossLayerCorrelationEngine.correlate(
+      corridors = cur.hdotCorridors,
+      weatherAlerts = alerts,
+      tfrs = cur.tfrs,
+      airports = cur.airports,
+      emergencyNodes = cur.emergencyNodes,
+      cameras = cur.goAkamaiCameras,
+    )
+    _uiState.update { state ->
+      state.copy(
+        nwsAlerts = alerts,
+        activeLayers = state.activeLayers + plan.layersToEnable,
+        activeHdotCategories = state.activeHdotCategories + plan.hdotCategoriesToHighlight,
+        trafficConfig = if (plan.enableTrafficOverlay) state.trafficConfig.copy(enabled = true) else state.trafficConfig,
+        webhookEventLogs = (plan.eventLogs + state.webhookEventLogs).distinctBy { it.id }.take(25),
+        weatherOpsBanner = plan.operatorBannerMessage ?: state.weatherOpsBanner,
+        selectedCameraId = if (allowAutoZoom && plan.surfacedCameraIds.isNotEmpty()) {
+          plan.surfacedCameraIds.first()
+        } else {
+          state.selectedCameraId
+        },
+        correlations = nextCorrelations,
+      )
+    }
+    if (allowAutoZoom && plan.focusCoordinates != null) {
+      val (lat, lon, zoom) = plan.focusCoordinates
+      updateViewport(lat, lon, zoom, 0f)
+    }
+    // Dispatch optional custom outbound webhook if operator configured a URL in Secret Vault
+    val latestLog = plan.eventLogs.firstOrNull()
+    val vault = _uiState.value.secretVaultState
+    val webhookUrl = vault.entryForSlot(PreWiredSecretSlot.WEATHER_WEBHOOK_RELAY_URL)?.secretValue
+      ?.takeIf { it.isNotBlank() }
+      ?: vault.entryForSlot(PreWiredSecretSlot.ADVISORY_WEBHOOK_URL)?.secretValue?.takeIf { it.isNotBlank() }
+    val token = vault.entryForSlot(PreWiredSecretSlot.ADVISORY_WEBHOOK_BEARER_TOKEN)?.secretValue
+    if (latestLog != null && !webhookUrl.isNullOrBlank()) {
+      viewModelScope.launch {
+        val dispatchRes = WeatherWebhookEngine.dispatchCustomWeatherWebhook(webhookUrl, token, latestLog)
+        val statusText = dispatchRes.fold(
+          onSuccess = { it },
+          onFailure = { "Relay error: ${it.message ?: "unreachable"}" },
+        )
+        _uiState.update { state ->
+          state.copy(
+            webhookEventLogs = state.webhookEventLogs.map { item ->
+              if (item.id == latestLog.id) item.copy(outboundWebhookStatus = statusText) else item
+            },
+          )
+        }
+      }
+    }
+  }
+
+  private fun mergeAttributions(
+    existing: List<LayerAttribution>,
+    updates: List<LayerAttribution>,
+  ): List<LayerAttribution> {
+    val map = existing.associateBy { it.layerId }.toMutableMap()
+    updates.forEach { map[it.layerId] = it }
+    return map.values.toList()
   }
 
   override fun onCleared() {

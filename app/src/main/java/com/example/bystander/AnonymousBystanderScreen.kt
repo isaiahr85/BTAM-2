@@ -89,7 +89,7 @@ fun AnonymousBystanderScreen(
   val scope = rememberCoroutineScope()
   val session = remember { AnonymousBystanderSession() }
 
-  var selectedCategory by remember { mutableStateOf(BystanderConcernCategory.BEHAVIOR_CHANGE) }
+  var selectedCategory by remember { mutableStateOf(BystanderConcernCategory.SUSPICIOUS_RECONNAISSANCE) }
   var isImminentEmergency by remember { mutableStateOf(false) }
   var description by remember { mutableStateOf("") }
   var voluntaryLocation by remember { mutableStateOf("") }
@@ -288,7 +288,7 @@ fun AnonymousBystanderScreen(
             }
             if (isImminentEmergency) {
               Text(
-                text = "Imminent threats require immediate emergency response rather than standard BTAM intake.",
+                text = "Imminent life-safety threats require immediate 911 emergency response rather than standard Watch Desk intake.",
                 style = MaterialTheme.typography.bodySmall,
                 color = IslandTone.LEHUA.onSoftContainer,
               )
@@ -542,7 +542,7 @@ fun AnonymousBystanderScreen(
           fontWeight = FontWeight.Bold,
         )
         Text(
-          text = "Enter a prior receipt code to check questions from the BTAM team and reply anonymously without revealing your identity.",
+          text = "Enter a prior receipt code to check questions from the Multi-Agency Watch Desk and reply anonymously without revealing your identity.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -588,7 +588,7 @@ fun AnonymousBystanderScreen(
           Spacer(Modifier.height(8.dp))
           if (followUpMessages.isEmpty()) {
             Text(
-              text = "No BTAM follow-up questions yet for this receipt code. You can still post an anonymous update below.",
+              text = "No Watch Desk follow-up questions yet for this receipt code. You can still post an anonymous update below.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -598,7 +598,7 @@ fun AnonymousBystanderScreen(
                 Card(
                   shape = RoundedCornerShape(12.dp),
                   colors = CardDefaults.cardColors(
-                    containerColor = if (msg.fromBtamTeam) {
+                    containerColor = if (msg.fromWatchDesk) {
                       IslandTone.PACIFIC.softContainer
                     } else {
                       MaterialTheme.colorScheme.surfaceContainerHigh
@@ -608,10 +608,10 @@ fun AnonymousBystanderScreen(
                 ) {
                   Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                      text = if (msg.fromBtamTeam) "BTAM Prevention Team" else "You (Anonymous Bystander)",
+                      text = if (msg.fromWatchDesk) "Multi-Agency Watch Desk" else "You (Anonymous Bystander)",
                       style = MaterialTheme.typography.labelMedium,
                       fontWeight = FontWeight.Bold,
-                      color = if (msg.fromBtamTeam) IslandTone.PACIFIC.onSoftContainer else MaterialTheme.colorScheme.onSurface,
+                      color = if (msg.fromWatchDesk) IslandTone.PACIFIC.onSoftContainer else MaterialTheme.colorScheme.onSurface,
                     )
                     Text(msg.body, style = MaterialTheme.typography.bodySmall)
                   }
@@ -690,7 +690,7 @@ fun AnonymousBystanderScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text(
             text = "No identifying information was collected or saved on this device. " +
-              "Write down this one-time receipt code if you want to check for anonymous follow-up questions from the BTAM team:",
+              "Write down this one-time receipt code if you want to check for anonymous follow-up questions from the Multi-Agency Watch Desk:",
             style = MaterialTheme.typography.bodySmall,
           )
           Surface(
@@ -714,7 +714,7 @@ fun AnonymousBystanderScreen(
             text = if (result.deliveredViaLiveRelay) {
               "Delivered via zero-collection HTTPS edge privacy relay."
             } else {
-              "Delivered to ephemeral in-session BTAM queue (zero disk storage; configure VERISCOPE_ANONYMOUS_RELAY_URL for live cloud relay)."
+              "Delivered to ephemeral in-session Watch Desk queue (zero disk storage; configure local Edge Hub or VERISCOPE_ANONYMOUS_RELAY_URL for live relay)."
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

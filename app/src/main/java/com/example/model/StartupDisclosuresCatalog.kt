@@ -22,11 +22,11 @@ data class ApiWebhookDisclosure(
 
 object StartupDisclosuresCatalog {
 
-  const val DISCLOSURE_VERSION = "VERISCOPE-NOTICE-1.0"
+  const val DISCLOSURE_VERSION = "ALOHAISAIAH-AI-2.0"
 
   const val NON_AFFILIATION_TITLE = "Independent Tool · Non-Affiliation"
   const val NON_AFFILIATION_BODY =
-    "VeriScope is an independent community safety and geospatial situational-awareness application. " +
+    "AlohaIsaiah (AI) is an independent community safety and geospatial situational-awareness application. " +
       "It is NOT affiliated with, operated by, sponsored by, or connected to NASA, NOAA, the National Weather Service (NWS), " +
       "the FAA, the USGS Hawaiian Volcano Observatory, the University of Hawaiʻi (MKWC), the Pacific Tsunami Museum, " +
       "OpenSky Network, OpenStreetMap, OpenSeaMap, Element84, ESA Copernicus, Meta/Facebook, Telegram, Google/Firebase, " +
@@ -41,7 +41,7 @@ object StartupDisclosuresCatalog {
   const val USE_AT_OWN_RISK_TITLE = "Use at Your Own Risk · Not for Life-Safety"
   const val USE_AT_OWN_RISK_BODY =
     "This software and all third-party feeds are provided strictly \"AS IS\" without warranty of accuracy, latency, completeness, " +
-      "or uptime. Do NOT rely on VeriScope for primary aviation navigation, maritime navigation, severe-weather warnings, " +
+      "or uptime. Do NOT rely on AlohaIsaiah (AI) for primary aviation navigation, maritime navigation, severe-weather warnings, " +
       "evacuation orders, legal determinations, or emergency dispatch. You assume full responsibility for verifying information " +
       "with official sources. In any immediate life-safety emergency, dial 911 immediately."
 
@@ -53,11 +53,29 @@ object StartupDisclosuresCatalog {
       category = IntegrationCategory.GEOSPATIAL_WEATHER,
       protocolType = "WMS Imagery API",
       endpointOrTarget = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi",
-      purpose = "Fetches true-color Earth observation satellite imagery underlays for Hawaiʻi Island map views and Sat Feed snapshots.",
+      purpose = "Fetches viewport-aligned Earth observation satellite imagery underlays for Hawaiʻi Island map views and Sat Feed snapshots with automatic cloud-free fallback.",
       subIds = listOf(
-        "Layer: VIIRS_SNPP_CorrectedReflectance_TrueColor",
+        "Layers: VIIRS_SNPP_CorrectedReflectance_TrueColor, VIIRS_NOAA20_CorrectedReflectance_TrueColor, MODIS_Terra_CorrectedReflectance_TrueColor, BlueMarble_NextGeneration",
         "Presets: orchidland, kilauea, mauna_loa, hilo_bay, pta_saddle, big_island",
       ),
+    ),
+    ApiWebhookDisclosure(
+      id = "NOAA-GOES18-STAR",
+      name = "NOAA NESDIS STAR GOES-18 Hawaiʻi Satellite Feed",
+      category = IntegrationCategory.GEOSPATIAL_WEATHER,
+      protocolType = "HTTPS Satellite Imagery",
+      endpointOrTarget = "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/{band}/1200x1200.jpg",
+      purpose = "Displays near-real-time GOES-West (GOES-18) Hawaiʻi sector GeoColor, Visible, Clean IR, Water Vapor, Cloud-Top Microphysics, Fire Detection, and Cloud Motion satellite imagery.",
+      subIds = listOf("Bands: GEOCOLOR, 02 (Visible), 13 (Clean IR), 09 (Water Vapor), DayNightCloudMicroCombo (Cloud-Top), FireTemperature (Fire Detect), Cloud Motion"),
+    ),
+    ApiWebhookDisclosure(
+      id = "IEM-GOES-WEST-WMS",
+      name = "Iowa Mesonet NOAA GOES-West Live Satellite WMS",
+      category = IntegrationCategory.GEOSPATIAL_WEATHER,
+      protocolType = "WMS Imagery API",
+      endpointOrTarget = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_{vis|ir}.cgi",
+      purpose = "Streams viewport-aligned live GOES-West visible and infrared satellite map overlays onto the interactive tactical map.",
+      subIds = listOf("Layers: goes_west_vis, goes_west_ir"),
     ),
     ApiWebhookDisclosure(
       id = "NASA-EONET-V3",
@@ -69,15 +87,16 @@ object StartupDisclosuresCatalog {
     ),
     ApiWebhookDisclosure(
       id = "NOAA-NCEP-WMS",
-      name = "NOAA / NWS GeoServer Hawaiʻi Doppler Radar WMS",
+      name = "NOAA / NWS GeoServer & nowCOAST Hawaiʻi Doppler Radar WMS",
       category = IntegrationCategory.GEOSPATIAL_WEATHER,
       protocolType = "WMS Radar API",
-      endpointOrTarget = "https://opengeo.ncep.noaa.gov/geoserver/{layerId}/ows",
-      purpose = "Renders viewport-aligned live Hawaiʻi Doppler weather radar reflectivity and base-velocity overlays on the tactical map.",
+      endpointOrTarget = "https://opengeo.ncep.noaa.gov/geoserver/{workspace}/wms",
+      purpose = "Renders viewport-aligned live Hawaiʻi Doppler weather radar reflectivity and base-velocity overlays with automatic GeoServer root and NOAA nowCOAST NEXRAD failover.",
       subIds = listOf(
-        "Site MRMS: hawaii_bref_qcd",
-        "Site PHWA: phwa_sr_bvel",
-        "Site PHKM: phkm_sr_bref",
+        "Site MRMS: hawaii/hawaii_bref_qcd",
+        "Site PHWA: phwa/phwa_sr_bref, phwa/phwa_sr_bvel",
+        "Site PHKM: phkm/phkm_sr_bref",
+        "Fallback: https://nowcoast.noaa.gov/arcgis/services/nowcoast/radar_meteo_imagery_nexrad_time/MapServer/WmsServer",
       ),
     ),
     ApiWebhookDisclosure(
@@ -123,6 +142,24 @@ object StartupDisclosuresCatalog {
       endpointOrTarget = "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",
       purpose = "Overlays nautical buoys, harbor beacons, and coastal navigation seamarks when Marine Nav Chart mode is selected.",
     ),
+    ApiWebhookDisclosure(
+      id = "NWS-ALERTS-HI",
+      name = "National Weather Service (NWS) Hawaiʻi Active Alerts API",
+      category = IntegrationCategory.GEOSPATIAL_WEATHER,
+      protocolType = "REST GeoJSON API",
+      endpointOrTarget = "https://api.weather.gov/alerts/active?area=HI",
+      purpose = "Streams active Hawaiʻi weather watches, warnings, advisories, and warning polygons (Flash Flood, High Surf, Wind, Hurricane, Tsunami, Red Flag) into the 8-step Weather Webhook Engine.",
+      subIds = listOf("Zones: HIC001, HIZ019–HIZ028", "NOAA nowCOAST Forecast WMS (Wind, QPF Rainfall, Cyclone, Surf)"),
+    ),
+    ApiWebhookDisclosure(
+      id = "HDOT-HIGIS-TRANSPORT",
+      name = "Hawaiʻi DOT (HDOT) & Statewide GIS Transportation MapServer",
+      category = IntegrationCategory.GEOSPATIAL_WEATHER,
+      protocolType = "ArcGIS REST GIS API",
+      endpointOrTarget = "https://geodata.hawaii.gov/arcgis/rest/services/Transportation/MapServer",
+      purpose = "Provides Hawaiʻi highway conditions, road work zones, lane closures, evacuation/emergency routes, harbor operations, and airport surface status with 1–5 min cadence.",
+      subIds = listOf("11 HDOT Overlay Categories", "Optional Google Maps Key via Encrypted Secret Vault"),
+    ),
 
     // B. Webhooks & Zero-Collection Privacy Relays
     ApiWebhookDisclosure(
@@ -140,7 +177,7 @@ object StartupDisclosuresCatalog {
       category = IntegrationCategory.WEBHOOKS_RELAYS,
       protocolType = "Edge Privacy Relay Webhook (POST)",
       endpointOrTarget = "{BYSTANDER_RELAY_BASE_URL}/bystanderFetchReplies",
-      purpose = "Polls BTAM follow-up questions for an anonymous report by sending only a locally computed SHA-256 receipt hash in the POST body so hashes never appear in URL logs.",
+      purpose = "Polls Multi-Agency Watch Desk follow-up questions for an anonymous report by sending only a locally computed SHA-256 receipt hash in the POST body so hashes never appear in URL logs.",
       subIds = listOf("Region: us-west1", "Collection: anonymous_bystander_reports/messages"),
     ),
     ApiWebhookDisclosure(
@@ -153,12 +190,30 @@ object StartupDisclosuresCatalog {
       subIds = listOf("Region: us-west1", "Transport: HttpZeroCollectionTransport"),
     ),
     ApiWebhookDisclosure(
+      id = "PUBLIC-SOCIAL-SCRAPER",
+      name = "Public Social & Hazard Scraper (Mastodon, NWS & RSS/Atom)",
+      category = IntegrationCategory.WEBHOOKS_RELAYS,
+      protocolType = "Public Read-Only HTTPS Scraper",
+      endpointOrTarget = "https://mastodon.social/api/v1/timelines/tag/hawaii · https://api.weather.gov/alerts/active?area=HI · Operator HTTPS RSS/JSON",
+      purpose = "Ingests live public social advisories, NWS hazard bulletins, and operator-supplied RSS/Atom/JSON feeds for anti-terrorist, critical-infrastructure, and traffic watch classification.",
+      subIds = listOf("Engine: AiSocialScraperEngine", "Zero PII retention"),
+    ),
+    ApiWebhookDisclosure(
+      id = "GROUNDOPS-EDGE-SYNC",
+      name = "GroundOps 12V Local Edge Hub & 4-Tier Failover Sync",
+      category = IntegrationCategory.WEBHOOKS_RELAYS,
+      protocolType = "Bidirectional LAN HTTP + Meshtastic 915 MHz LoRa",
+      endpointOrTarget = "Operator-configured Local LAN Edge Hub (/api/v1/sync) · USB-OTG/BLE Heltec T114 (PortNum 256)",
+      purpose = "Replicates encrypted CRDT hub inventories and <200-byte hazard packets over local Wi-Fi, priority telecom, 915 MHz LoRa, or sneakernet during island WAN outages.",
+      subIds = listOf("Slot: EDGE_HUB_SYNC_URL", "Proto3 Wire MTU <= 200B"),
+    ),
+    ApiWebhookDisclosure(
       id = "WEBHOOK-FB-GRAPH-INGEST",
       name = "Facebook Page / Feed Webhook Parser (Inbound)",
       category = IntegrationCategory.WEBHOOKS_RELAYS,
       protocolType = "Inbound Webhook Schema Parser",
       endpointOrTarget = "Local JSON ingestion (entry[].messaging / entry[].changes)",
-      purpose = "Parses operator-supplied Facebook webhook JSON payloads on-device for narrative coordination triage and BTAM correlation.",
+      purpose = "Parses operator-supplied Facebook webhook JSON payloads on-device for Multi-Agency Watch narrative triage and infrastructure correlation.",
       subIds = listOf("Parser: FacebookConnectorParser"),
     ),
     ApiWebhookDisclosure(
@@ -167,7 +222,7 @@ object StartupDisclosuresCatalog {
       category = IntegrationCategory.WEBHOOKS_RELAYS,
       protocolType = "Inbound Webhook Schema Parser",
       endpointOrTarget = "Local JSON ingestion (result[].message / channel_post)",
-      purpose = "Parses operator-supplied Telegram Bot update webhook JSON payloads on-device for narrative triage and BTAM correlation.",
+      purpose = "Parses operator-supplied Telegram Bot update webhook JSON payloads on-device for Multi-Agency Watch triage and threat correlation.",
       subIds = listOf("Parser: TelegramConnectorParser"),
     ),
     ApiWebhookDisclosure(
@@ -178,6 +233,15 @@ object StartupDisclosuresCatalog {
       endpointOrTarget = "Operator-configured HTTPS webhook URL (defaults to dryRun = true)",
       purpose = "Sends verified advisory summaries to an operator-specified external HTTPS webhook only when explicitly triggered with Dry-Run disabled.",
       subIds = listOf("Dispatcher: SocialDispatchRepository", "Optional Bearer Auth"),
+    ),
+    ApiWebhookDisclosure(
+      id = "WEBHOOK-WEATHER-AUTOMATION",
+      name = "Weather Intelligence 8-Step Webhook & Rules Engine",
+      category = IntegrationCategory.WEBHOOKS_RELAYS,
+      protocolType = "Event-Driven Rule Engine & Optional Outbound POST",
+      endpointOrTarget = "Local 8-stage pipeline + optional Vault-stored HTTPS relay (WEATHER_WEBHOOK_RELAY_URL)",
+      purpose = "Processes NWS Hawaiʻi alerts through Receive → Validate → Geofence → Map Object → Overlay → Notify → Log → Execute Actions (Rules #1 Flood, #2 High Wind, #3 Heavy Rain) and optionally relays JSON payloads to an operator webhook.",
+      subIds = listOf("Engine: WeatherWebhookEngine", "Slot: WEATHER_WEBHOOK_RELAY_URL"),
     ),
 
     // C. Public Camera Feeds
@@ -216,6 +280,15 @@ object StartupDisclosuresCatalog {
       endpointOrTarget = "https://tsunami.org/hilobaycam/",
       purpose = "Links directly to the public Hilo Bay coastal reference webcam portal.",
     ),
+    ApiWebhookDisclosure(
+      id = "GOAKAMAI-TRAFFIC-CAMS",
+      name = "GoAkamai Hawaiʻi Corridor Traffic & Camera Network",
+      category = IntegrationCategory.PUBLIC_CAMERAS,
+      protocolType = "Public Traffic & Corridor Camera Portal",
+      endpointOrTarget = "https://goakamai.org/",
+      purpose = "Supplies map-linked Hawaiʻi traffic camera metadata, corridor health status, active incidents, lane closures, and ADT counts across Hawaiʻi Island arteries.",
+      subIds = listOf("6 GoAkamai Overlay Categories", "Big Island Corridor Cameras"),
+    ),
 
     // D. Cloud Authentication, Persistence & Generative AI
     ApiWebhookDisclosure(
@@ -224,7 +297,7 @@ object StartupDisclosuresCatalog {
       category = IntegrationCategory.CLOUD_AI_AUTH,
       protocolType = "Cloud Generative AI SDK",
       endpointOrTarget = "Firebase.ai.generativeModel(...) · Protected by Firebase App Check",
-      purpose = "Powers the GeoOS Situational Awareness Copilot and BTAM Section X analytical briefings using live context.",
+      purpose = "Powers the GeoOS Situational Awareness Copilot and Multi-Agency Watch & AI Social Scraper analytical briefings using live context.",
       subIds = listOf("Primary: gemini-4-hydrogen", "Fallback: gemini-3.5-flash-lite"),
     ),
     ApiWebhookDisclosure(

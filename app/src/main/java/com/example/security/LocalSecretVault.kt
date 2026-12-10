@@ -59,6 +59,30 @@ enum class PreWiredSecretSlot(
     requiresHttpsUrl = true,
     placeholderHint = "https://us-west1-your-project.cloudfunctions.net",
   ),
+  WEATHER_WEBHOOK_RELAY_URL(
+    slotKey = "WEATHER_WEBHOOK_RELAY_URL",
+    displayTitle = "Weather Alert Webhook Relay URL",
+    description = "Receives automated JSON POST dispatches when NWS Hawaii weather rules trigger.",
+    category = SecretCategory.WEBHOOK,
+    requiresHttpsUrl = true,
+    placeholderHint = "https://hooks.example.org/hawaii-weather-ops",
+  ),
+  GOOGLE_MAPS_API_KEY(
+    slotKey = "GOOGLE_MAPS_API_KEY",
+    displayTitle = "Optional Google Maps Traffic Key",
+    description = "Optional key to enhance public HDOT & GoAkamai live feeds with Google Traffic overlays.",
+    category = SecretCategory.API_KEY,
+    requiresHttpsUrl = false,
+    placeholderHint = "Optional AIza... key (public HDOT/GoAkamai work without it)",
+  ),
+  EDGE_HUB_SYNC_URL(
+    slotKey = "EDGE_HUB_SYNC_URL",
+    displayTitle = "Tier 1 Local 12V Edge Hub URL",
+    description = "Local Puna/Kaʻū 12V FastAPI edge server endpoint for bidirectional CRDT & hazard sync (/api/v1/sync).",
+    category = SecretCategory.RELAY,
+    requiresHttpsUrl = false,
+    placeholderHint = "http://192.168.40.10:8443 or https://ainaloa-hub.local:8443",
+  ),
 }
 
 data class SecretEntry(

@@ -150,7 +150,7 @@ class HttpZeroCollectionTransport(
         out.add(
           TwoWayAnonymousMessage(
             messageId = obj.optString("messageId", "msg-$i"),
-            fromBtamTeam = obj.optBoolean("fromBtamTeam", false),
+            fromWatchDesk = obj.optBoolean("fromWatchDesk", obj.optBoolean("fromDesk", false)),
             body = obj.optString("body", ""),
             coarseTimestampEpochMs = obj.optLong("coarseTimestampEpochMs", 0L),
           ),
@@ -164,7 +164,7 @@ class HttpZeroCollectionTransport(
 /**
  * Ephemeral in-memory-only transport used when no live Cloud Function relay URL is configured.
  * Holds zero disk files, zero identity fields, and allows immediate end-to-end testing of
- * Anonymous Bystander submission, one-time receipt lookup, and BTAM analyst two-way triage.
+ * Anonymous Bystander submission, one-time receipt lookup, and Watch Desk two-way triage.
  */
 class EphemeralPreviewZeroCollectionTransport : ZeroCollectionTransport {
   override val isLiveEdgeRelay: Boolean = false
@@ -179,7 +179,7 @@ class EphemeralPreviewZeroCollectionTransport : ZeroCollectionTransport {
     val status = if (payload.isEmergencyImminent) {
       BystanderTriageStatus.IMMINENT_EMERGENCY_FLAGGED
     } else {
-      BystanderTriageStatus.PENDING_BTAM_TRIAGE
+      BystanderTriageStatus.PENDING_WATCH_TRIAGE
     }
     val item = BystanderQueueItem(
       payload = payload,
@@ -207,7 +207,7 @@ class EphemeralPreviewZeroCollectionTransport : ZeroCollectionTransport {
   ) {
     val msg = TwoWayAnonymousMessage(
       messageId = "anon-${UUID.randomUUID().toString().take(8)}",
-      fromBtamTeam = false,
+      fromWatchDesk = false,
       body = sanitizedMessage,
       coarseTimestampEpochMs = coarseTimestampEpochMs,
     )
@@ -221,16 +221,16 @@ class EphemeralPreviewZeroCollectionTransport : ZeroCollectionTransport {
   }
 
   /**
-   * BTAM analyst side: posts an anonymous two-way follow-up question to the bystander's
+   * Watch Desk analyst side: posts an anonymous two-way follow-up question to the bystander's
    * hashed thread without ever knowing the reporter's identity.
    */
-  fun postBtamTeamQuestion(receiptHashSha256: String, questionBody: String) {
+  fun postWatchDeskQuestion(receiptHashSha256: String, questionBody: String) {
     val cleaned = questionBody.trim()
     if (cleaned.length < 2) return
     val coarseTime = ZeroCollectionSanitizer.quantizeTimestamp(System.currentTimeMillis(), 60)
     val msg = TwoWayAnonymousMessage(
-      messageId = "btam-${UUID.randomUUID().toString().take(8)}",
-      fromBtamTeam = true,
+      messageId = "watch-${UUID.randomUUID().toString().take(8)}",
+      fromWatchDesk = true,
       body = cleaned,
       coarseTimestampEpochMs = coarseTime,
     )
@@ -243,10 +243,10 @@ class EphemeralPreviewZeroCollectionTransport : ZeroCollectionTransport {
     }
   }
 
-  fun markPromotedToBtam(receiptHashSha256: String) {
+  fun markPromotedToWatch(receiptHashSha256: String) {
     _queue.value = _queue.value.map { item ->
       if (item.payload.receiptHashSha256 == receiptHashSha256) {
-        item.copy(triageStatus = BystanderTriageStatus.PROMOTED_TO_BTAM)
+        item.copy(triageStatus = BystanderTriageStatus.PROMOTED_TO_WATCH_CASE)
       } else {
         item
       }

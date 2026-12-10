@@ -6,8 +6,8 @@ package com.example.bystander
  */
 enum class VeriScopeRole {
   ANONYMOUS_BYSTANDER,
-  BTAM_ANALYST,
-  BTAM_TEAM_LEAD,
+  WATCH_ANALYST,
+  SECTOR_COMMAND_LEAD,
 }
 
 /**
@@ -66,18 +66,18 @@ class AnonymousBystanderSession(
 }
 
 enum class BystanderConcernCategory(val label: String, val isObjectivelyConcerning: Boolean) {
-  BEHAVIOR_CHANGE("Sudden behavior change or distress", false),
-  FIXATION_OR_GRIEVANCE("Fixation on grievance or retaliation", false),
-  HARASSMENT_OR_STALKING("Bullying, harassment, or stalking", true),
+  SUSPICIOUS_RECONNAISSANCE("Suspicious surveillance or site probing", true),
+  INFRASTRUCTURE_TAMPERING("Power, water, road, or comms tampering", true),
   THREATENING_COMMUNICATION("Direct or veiled threatening statements", true),
-  WEAPON_OR_VIOLENCE_CONCERN("Weapons access or violent intent", true),
-  SELF_HARM_OR_CRISIS("Expressions of despair or self-harm", true),
+  WEAPON_OR_VIOLENCE_CONCERN("Weapons, explosives, or violent intent", true),
+  ROAD_OR_UTILITY_HAZARD("Downed lines, road block, or fire hazard", false),
+  COMMUNITY_DISTRESS_CRISIS("Community distress or urgent welfare need", false),
 }
 
 enum class BystanderTriageStatus(val label: String) {
   IMMINENT_EMERGENCY_FLAGGED("Imminent Emergency"),
-  PENDING_BTAM_TRIAGE("Pending BTAM Triage"),
-  PROMOTED_TO_BTAM("Promoted to BTAM Case"),
+  PENDING_WATCH_TRIAGE("Pending Watch Desk Triage"),
+  PROMOTED_TO_WATCH_CASE("Promoted to Watch Feed"),
 }
 
 /**
@@ -92,19 +92,19 @@ data class ZeroCollectionBystanderPayload(
   val incidentDescription: String,
   val voluntarilyMentionedLocation: String?,
   val sanitizedAttachmentsBase64: List<String> = emptyList(),
-  val policyAttestationVersion: String = "VERISCOPE-ZERO-COLLECT-1.0",
+  val policyAttestationVersion: String = "ALOHAISAIAH-ZERO-COLLECT-2.0",
 )
 
 data class TwoWayAnonymousMessage(
   val messageId: String,
-  val fromBtamTeam: Boolean,
+  val fromWatchDesk: Boolean,
   val body: String,
   val coarseTimestampEpochMs: Long,
 )
 
 /**
  * Analyst-facing representation of an incoming zero-collection bystander report
- * inside the BTAM Section X intake queue (zero reporter identity fields).
+ * inside the Multi-Agency Watch Desk intake queue (zero reporter identity fields).
  */
 data class BystanderQueueItem(
   val payload: ZeroCollectionBystanderPayload,

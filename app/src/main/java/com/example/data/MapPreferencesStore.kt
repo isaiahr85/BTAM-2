@@ -15,6 +15,7 @@ import com.example.model.GeospatialLayerType
 import com.example.model.IslandRole
 import com.example.model.MapSplitMode
 import com.example.model.MapVisualThemeMode
+import com.example.model.PlanetaryOrbitalMode
 import com.example.model.TemporalFilterWindow
 import com.example.network.HawaiiDopplerUrlBuilder
 import com.example.ui.theme.TextScalePreset
@@ -54,6 +55,16 @@ data class PersistedMapSettings(
   val textScalePreset: TextScalePreset = TextScalePreset.STANDARD,
   val themePosture: ThemePosture = ThemePosture.WARM_LIGHT,
   val activeRole: IslandRole = IslandRole.COMMUNITY_MEDIATOR,
+  val startupDisclosureAccepted: Boolean = false,
+  val orbitalMode: PlanetaryOrbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+  val ambientOrbitEnabled: Boolean = true,
+  val reducedMotionEnabled: Boolean = false,
+  val lastFocusedSatelliteId: String? = null,
+  val trafficEnabled: Boolean = true,
+  val trafficOpacity: Float = 0.82f,
+  val trafficColorSchemeName: String = "CLASSIC",
+  val trafficSeverityThresholdName: String = "ALL",
+  val trafficUpdateFreqSec: Int = 120,
 )
 
 class MapPreferencesStore(context: Context) {
@@ -78,6 +89,16 @@ class MapPreferencesStore(context: Context) {
     val TEXT_SCALE = stringPreferencesKey("text_scale_preset")
     val THEME_POSTURE = stringPreferencesKey("theme_posture")
     val ACTIVE_ROLE = stringPreferencesKey("active_island_role")
+    val STARTUP_DISCLOSURE_ACCEPTED = booleanPreferencesKey("startup_disclosure_accepted")
+    val ORBITAL_MODE = stringPreferencesKey("planetary_orbital_mode")
+    val AMBIENT_ORBIT_ENABLED = booleanPreferencesKey("ambient_orbit_enabled")
+    val REDUCED_MOTION_ENABLED = booleanPreferencesKey("reduced_motion_enabled")
+    val LAST_FOCUSED_SATELLITE_ID = stringPreferencesKey("last_focused_satellite_id")
+    val TRAFFIC_ENABLED = booleanPreferencesKey("traffic_enabled")
+    val TRAFFIC_OPACITY = floatPreferencesKey("traffic_opacity")
+    val TRAFFIC_COLOR_SCHEME = stringPreferencesKey("traffic_color_scheme")
+    val TRAFFIC_SEVERITY = stringPreferencesKey("traffic_severity")
+    val TRAFFIC_UPDATE_FREQ = stringPreferencesKey("traffic_update_freq")
   }
 
   val settingsFlow: Flow<PersistedMapSettings> = dataStore.data
@@ -85,48 +106,60 @@ class MapPreferencesStore(context: Context) {
       if (err is IOException) emit(emptyPreferences()) else throw err
     }
     .map { prefs ->
-    val default = PersistedMapSettings()
-    val layers = prefs[Keys.ACTIVE_LAYERS]?.mapNotNull { name ->
-      runCatching { GeospatialLayerType.valueOf(name) }.getOrNull()
-    }?.toSet() ?: default.activeLayers
+      val default = PersistedMapSettings()
+      val layers = prefs[Keys.ACTIVE_LAYERS]?.mapNotNull { name ->
+        runCatching { GeospatialLayerType.valueOf(name) }.getOrNull()
+      }?.toSet() ?: default.activeLayers
 
-    PersistedMapSettings(
-      centerLat = prefs[Keys.CENTER_LAT] ?: default.centerLat,
-      centerLon = prefs[Keys.CENTER_LON] ?: default.centerLon,
-      zoomLevel = prefs[Keys.ZOOM] ?: default.zoomLevel,
-      rotationDeg = prefs[Keys.ROTATION] ?: default.rotationDeg,
-      baseLayer = prefs[Keys.BASE_LAYER]?.let {
-        runCatching { BaseMapLayerType.valueOf(it) }.getOrNull()
-      } ?: default.baseLayer,
-      visualMode = prefs[Keys.VISUAL_MODE]?.let {
-        runCatching { MapVisualThemeMode.valueOf(it) }.getOrNull()
-      } ?: default.visualMode,
-      splitMode = prefs[Keys.SPLIT_MODE]?.let {
-        runCatching { MapSplitMode.valueOf(it) }.getOrNull()
-      } ?: default.splitMode,
-      altitudeBand = prefs[Keys.ALT_BAND]?.let {
-        runCatching { AirspaceAltitudeBand.valueOf(it) }.getOrNull()
-      } ?: default.altitudeBand,
-      temporalWindow = prefs[Keys.TEMPORAL]?.let {
-        runCatching { TemporalFilterWindow.valueOf(it) }.getOrNull()
-      } ?: default.temporalWindow,
-      activeLayers = layers,
-      selectedDopplerSite = prefs[Keys.DOPPLER_SITE]?.let {
-        runCatching { HawaiiDopplerUrlBuilder.RadarSite.valueOf(it) }.getOrNull()
-      } ?: default.selectedDopplerSite,
-      dopplerOpacity = (prefs[Keys.DOPPLER_OPACITY] ?: default.dopplerOpacity).coerceIn(0.2f, 0.95f),
-      adsbAutoRefreshEnabled = prefs[Keys.ADSB_AUTO_REFRESH] ?: default.adsbAutoRefreshEnabled,
-      pipEnabled = prefs[Keys.PIP_ENABLED] ?: false,
-      visualAudioEnabled = prefs[Keys.VISUAL_AUDIO] ?: false,
-      textScalePreset = prefs[Keys.TEXT_SCALE]?.let {
-        runCatching { TextScalePreset.valueOf(it) }.getOrNull()
-      } ?: default.textScalePreset,
-      themePosture = prefs[Keys.THEME_POSTURE]?.let {
-        runCatching { ThemePosture.valueOf(it) }.getOrNull()
-      } ?: default.themePosture,
-      activeRole = IslandRole.fromKey(prefs[Keys.ACTIVE_ROLE]),
-    )
-  }
+      PersistedMapSettings(
+        centerLat = prefs[Keys.CENTER_LAT] ?: default.centerLat,
+        centerLon = prefs[Keys.CENTER_LON] ?: default.centerLon,
+        zoomLevel = prefs[Keys.ZOOM] ?: default.zoomLevel,
+        rotationDeg = prefs[Keys.ROTATION] ?: default.rotationDeg,
+        baseLayer = prefs[Keys.BASE_LAYER]?.let {
+          runCatching { BaseMapLayerType.valueOf(it) }.getOrNull()
+        } ?: default.baseLayer,
+        visualMode = prefs[Keys.VISUAL_MODE]?.let {
+          runCatching { MapVisualThemeMode.valueOf(it) }.getOrNull()
+        } ?: default.visualMode,
+        splitMode = prefs[Keys.SPLIT_MODE]?.let {
+          runCatching { MapSplitMode.valueOf(it) }.getOrNull()
+        } ?: default.splitMode,
+        altitudeBand = prefs[Keys.ALT_BAND]?.let {
+          runCatching { AirspaceAltitudeBand.valueOf(it) }.getOrNull()
+        } ?: default.altitudeBand,
+        temporalWindow = prefs[Keys.TEMPORAL]?.let {
+          runCatching { TemporalFilterWindow.valueOf(it) }.getOrNull()
+        } ?: default.temporalWindow,
+        activeLayers = layers,
+        selectedDopplerSite = prefs[Keys.DOPPLER_SITE]?.let {
+          runCatching { HawaiiDopplerUrlBuilder.RadarSite.valueOf(it) }.getOrNull()
+        } ?: default.selectedDopplerSite,
+        dopplerOpacity = (prefs[Keys.DOPPLER_OPACITY] ?: default.dopplerOpacity).coerceIn(0.2f, 0.95f),
+        adsbAutoRefreshEnabled = prefs[Keys.ADSB_AUTO_REFRESH] ?: default.adsbAutoRefreshEnabled,
+        pipEnabled = prefs[Keys.PIP_ENABLED] ?: false,
+        visualAudioEnabled = prefs[Keys.VISUAL_AUDIO] ?: false,
+        textScalePreset = prefs[Keys.TEXT_SCALE]?.let {
+          runCatching { TextScalePreset.valueOf(it) }.getOrNull()
+        } ?: default.textScalePreset,
+        themePosture = prefs[Keys.THEME_POSTURE]?.let {
+          runCatching { ThemePosture.valueOf(it) }.getOrNull()
+        } ?: default.themePosture,
+        activeRole = IslandRole.fromKey(prefs[Keys.ACTIVE_ROLE]),
+        startupDisclosureAccepted = prefs[Keys.STARTUP_DISCLOSURE_ACCEPTED] ?: false,
+        orbitalMode = prefs[Keys.ORBITAL_MODE]?.let {
+          runCatching { PlanetaryOrbitalMode.valueOf(it) }.getOrNull()
+        } ?: default.orbitalMode,
+        ambientOrbitEnabled = prefs[Keys.AMBIENT_ORBIT_ENABLED] ?: default.ambientOrbitEnabled,
+        reducedMotionEnabled = prefs[Keys.REDUCED_MOTION_ENABLED] ?: default.reducedMotionEnabled,
+        lastFocusedSatelliteId = prefs[Keys.LAST_FOCUSED_SATELLITE_ID]?.takeIf { it.isNotBlank() },
+        trafficEnabled = prefs[Keys.TRAFFIC_ENABLED] ?: default.trafficEnabled,
+        trafficOpacity = (prefs[Keys.TRAFFIC_OPACITY] ?: default.trafficOpacity).coerceIn(0.15f, 1.0f),
+        trafficColorSchemeName = prefs[Keys.TRAFFIC_COLOR_SCHEME] ?: default.trafficColorSchemeName,
+        trafficSeverityThresholdName = prefs[Keys.TRAFFIC_SEVERITY] ?: default.trafficSeverityThresholdName,
+        trafficUpdateFreqSec = prefs[Keys.TRAFFIC_UPDATE_FREQ]?.toIntOrNull()?.coerceIn(30, 600) ?: default.trafficUpdateFreqSec,
+      )
+    }
 
   suspend fun saveViewport(lat: Double, lon: Double, zoom: Float, rotation: Float) {
     dataStore.edit { prefs ->
@@ -179,6 +212,30 @@ class MapPreferencesStore(context: Context) {
     }
   }
 
+  suspend fun saveStartupDisclosureAccepted(accepted: Boolean) {
+    dataStore.edit { prefs ->
+      prefs[Keys.STARTUP_DISCLOSURE_ACCEPTED] = accepted
+    }
+  }
+
+  suspend fun saveDashboardPreferences(
+    orbitalMode: PlanetaryOrbitalMode,
+    ambientOrbitEnabled: Boolean,
+    reducedMotionEnabled: Boolean,
+    lastFocusedSatelliteId: String?,
+  ) {
+    dataStore.edit { prefs ->
+      prefs[Keys.ORBITAL_MODE] = orbitalMode.name
+      prefs[Keys.AMBIENT_ORBIT_ENABLED] = ambientOrbitEnabled
+      prefs[Keys.REDUCED_MOTION_ENABLED] = reducedMotionEnabled
+      if (lastFocusedSatelliteId.isNullOrBlank()) {
+        prefs.remove(Keys.LAST_FOCUSED_SATELLITE_ID)
+      } else {
+        prefs[Keys.LAST_FOCUSED_SATELLITE_ID] = lastFocusedSatelliteId
+      }
+    }
+  }
+
   suspend fun saveRadarAndTrafficPreferences(
     dopplerSite: HawaiiDopplerUrlBuilder.RadarSite,
     dopplerOpacity: Float,
@@ -188,6 +245,22 @@ class MapPreferencesStore(context: Context) {
       prefs[Keys.DOPPLER_SITE] = dopplerSite.name
       prefs[Keys.DOPPLER_OPACITY] = dopplerOpacity.coerceIn(0.2f, 0.95f)
       prefs[Keys.ADSB_AUTO_REFRESH] = adsbAutoRefreshEnabled
+    }
+  }
+
+  suspend fun saveTrafficLayerPreferences(
+    enabled: Boolean,
+    opacity: Float,
+    colorSchemeName: String,
+    severityThresholdName: String,
+    updateFrequencySec: Int,
+  ) {
+    dataStore.edit { prefs ->
+      prefs[Keys.TRAFFIC_ENABLED] = enabled
+      prefs[Keys.TRAFFIC_OPACITY] = opacity.coerceIn(0.15f, 1.0f)
+      prefs[Keys.TRAFFIC_COLOR_SCHEME] = colorSchemeName
+      prefs[Keys.TRAFFIC_SEVERITY] = severityThresholdName
+      prefs[Keys.TRAFFIC_UPDATE_FREQ] = updateFrequencySec.coerceIn(30, 600).toString()
     }
   }
 }

@@ -1,31 +1,26 @@
 package com.example
 
 import androidx.compose.ui.graphics.Color
-import com.example.btam.AiBehavioralCategory
-import com.example.btam.AiBehavioralScreener
-import com.example.btam.AuthorizedReport
-import com.example.btam.AuthorizedSourceType
-import com.example.btam.BehavioralAutomationClass
-import com.example.btam.BtamBaselineCaseFactory
-import com.example.btam.BtamCycleOrchestrator
-import com.example.btam.BtamCyclePhase
-import com.example.btam.BtamEvidenceEvaluation
-import com.example.btam.CommunicationSpace
-import com.example.btam.DigitalEntityCorrelator
-import com.example.btam.DigitalIdentifier
-import com.example.btam.DigitalObservation
-import com.example.btam.IdentifierType
-import com.example.btam.InquiryTier
-import com.example.btam.InteractionEdge
-import com.example.btam.MonitoringCheckpoint
-import com.example.btam.NetworkBtamAnalyzer
-import com.example.btam.NetworkRoleInterpretation
-import com.example.btam.RiskConcernLevel
-import com.example.btam.SocialSignalToBtamAdapter
-import com.example.btam.SpatiotemporalCorrelator
-import com.example.btam.SpatiotemporalEvent
-import com.example.btam.SpatiotemporalEventType
-import com.example.btam.SystemDomain
+import com.example.groundops.coop.CommandAuthority
+import com.example.groundops.coop.CoopState
+import com.example.groundops.coop.OpsPosture
+import com.example.groundops.coop.StayBehindStateMachine
+import com.example.groundops.crypto.AuthorityVerifier
+import com.example.groundops.crypto.BystanderSanitizer
+import com.example.groundops.data.HubResourceSummary
+import com.example.groundops.export.GroundOpsDataExporter
+import com.example.groundops.proto.GroundOpsWireCodec
+import com.example.groundops.proto.HazardType
+import com.example.groundops.proto.HubSite
+import com.example.groundops.proto.PacketEnvelope
+import com.example.groundops.proto.PacketPayload
+import com.example.groundops.proto.PacketPriority
+import com.example.groundops.proto.RoleMode
+import com.example.groundops.transport.MeshtasticSerialFramer
+import com.example.groundops.transport.PrivateAppPacketCodec
+import com.example.watch.AiSocialScraperEngine
+import com.example.watch.WatchCategory
+import com.example.watch.WatchRiskLevel
 import com.example.data.OrchidlandDicmData
 import com.example.model.AdsbTrack
 import com.example.model.AirspaceAltitudeBand
@@ -45,8 +40,10 @@ import com.example.model.ViewportFrustumBounds
 import com.example.network.HawaiiAirspaceRepository
 import com.example.network.HawaiiDopplerUrlBuilder
 import com.example.network.NasaGibsUrlBuilder
+import com.example.network.NoaaGoesSatelliteUrlBuilder
 import com.example.network.ParsedSocialSignal
 import com.example.network.PtaAdvisoryParser
+import com.example.network.SatelliteImageryLayer
 import com.example.tools.AcousticModulationMode
 import com.example.tools.AcousticStealthDefenseEngine
 import com.example.tools.AcousticTelemetryInput
@@ -70,8 +67,22 @@ import com.example.bystander.EphemeralPreviewZeroCollectionTransport
 import com.example.bystander.NonInformationCollectionPolicy
 import com.example.bystander.ZeroCollectionBystanderPayload
 import com.example.bystander.ZeroCollectionSanitizer
-import com.example.bystander.toBtamAuthorizedReport
+import com.example.bystander.toZeroCollectionWatchSummary
+import com.example.model.BigIslandDistrict
+import com.example.model.DopplerRadarProduct
+import com.example.model.HdotOverlayCategory
+import com.example.model.NwsAlertCategory
+import com.example.model.WeatherAutomationRuleId
+import com.example.model.WeatherForecastLayer
+import com.example.model.WebhookPipelineStage
+import com.example.network.HawaiiEmergencyManagementCatalog
+import com.example.network.HdotGoAkamaiRepository
+import com.example.network.NwsHawaiiAlertsRepository
+import com.example.network.WeatherForecastUrlBuilder
+import com.example.security.PreWiredSecretSlot
 import com.example.security.SecretVaultValidator
+import com.example.tools.CrossLayerCorrelationEngine
+import com.example.tools.WeatherWebhookEngine
 import com.example.ui.theme.contrastContentColor
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -237,110 +248,156 @@ class VeriScopeEngineUnitTest {
   }
 
   @Test
-  fun `btam section x engines enforce legal auth, screen noise vs agentic, compute brandes centrality and triage`() {
-    val correlator = DigitalEntityCorrelator()
-    val ids = mapOf(
-      "acct-a" to listOf(
-        DigitalIdentifier(IdentifierType.USERNAME, "handle_1", "Facebook", 0.9),
-        DigitalIdentifier(IdentifierType.DEVICE_IDENTIFIER, "dev-unauth", "Facebook", 0.95, legallyAuthorizedForDeviceData = false),
-      ),
-      "acct-b" to listOf(
-        DigitalIdentifier(IdentifierType.USERNAME, "HANDLE_1", "Telegram", 0.85),
-      ),
+  fun `groundops proto3 codec, bystander sanitizer, lora serial framing, and coop stay behind state machine work end to end`() {
+    // 1. BystanderSanitizer enforces 1km grid snap, 5-min time quantization, PII/MAC/IMEI scrub, and <200B LoRa MTU
+    val rawEpochSec = 1_765_200_199L
+    val envelope = BystanderSanitizer.buildAnonymousHazardEnvelope(
+      hazardType = HazardType.HAZARD_POWER_FIBER_CUT,
+      rawLat = 19.55342,
+      rawLon = -155.01489,
+      severity = 4,
+      rawNote = "Cut line near Orchidland MAC AA:BB:CC:DD:EE:FF IMEI 354123456789012 call 808-555-0199",
+      nowEpochSec = rawEpochSec,
     )
-    val obs = listOf(
-      DigitalObservation("1", "acct-a", "Facebook", CommunicationSpace.PUBLIC_OPEN, 1000L, "public msg", semanticHash = "h1"),
-      DigitalObservation("2", "acct-b", "Telegram", CommunicationSpace.CLOSED_OR_PRIVATE, 5000L, "private msg", semanticHash = "h2"),
-    )
-    val profiles = correlator.correlateEntities(ids, obs)
-    assertEquals(1, profiles.size)
-    assertTrue(profiles[0].migratedPublicToPrivate)
-    assertTrue(profiles[0].identifiers.none { it.type == IdentifierType.DEVICE_IDENTIFIER })
+    assertEquals(RoleMode.ROLE_ANONYMOUS_BYSTANDER, envelope.roleMode)
+    assertEquals("", envelope.senderCallsign)
+    assertTrue(envelope.ed25519Signature.isEmpty())
+    assertEquals(0L, envelope.createdEpochSec % BystanderSanitizer.TIMESTAMP_QUANTUM_SEC)
+    val haz = envelope.payload as PacketPayload.HazardReport
+    assertEquals(19.55, haz.latitude, 0.001)
+    assertEquals(-155.01, haz.longitude, 0.001)
+    assertFalse(haz.shortNote.contains("AA:BB:CC:DD:EE:FF"))
+    assertFalse(haz.shortNote.contains("808-555-0199"))
+    assertTrue(haz.shortNote.length <= BystanderSanitizer.LORA_MAX_NOTE_CHARS)
 
-    val screener = AiBehavioralScreener()
-    val noiseObs = listOf(
-      DigitalObservation("n1", "bot", "Telegram", CommunicationSpace.PUBLIC_OPEN, 1_000L, "spam", isContextualReply = false, semanticHash = "same"),
-      DigitalObservation("n2", "bot", "Telegram", CommunicationSpace.PUBLIC_OPEN, 2_000L, "spam", isContextualReply = false, semanticHash = "same"),
-      DigitalObservation("n3", "bot", "Telegram", CommunicationSpace.PUBLIC_OPEN, 3_000L, "spam", isContextualReply = false, semanticHash = "same"),
-    )
-    val noiseResult = screener.screenAccount("bot", noiseObs)
-    assertEquals(BehavioralAutomationClass.AUTOMATED_NOISE, noiseResult.classification)
-    assertEquals(AiBehavioralCategory.AUTOMATED_POSTING_SYSTEMS, noiseResult.aiCategory)
-    assertFalse(noiseResult.requiresAdditionalAnalyticalReview)
+    // Proto3 encode/decode round-trip & LoRa 200B MTU compliance
+    val encoded = GroundOpsWireCodec.encode(envelope)
+    assertTrue("LoRa bystander packet must be <= 200B, was ${encoded.size}B", encoded.size <= GroundOpsWireCodec.LORA_MAX_MTU_BYTES)
+    val decoded = PacketEnvelope.parseFrom(encoded)
+    assertEquals(envelope.uuidHex(), decoded.uuidHex())
+    assertEquals(RoleMode.ROLE_ANONYMOUS_BYSTANDER, decoded.roleMode)
+    val decodedHaz = decoded.payload as PacketPayload.HazardReport
+    assertEquals(HazardType.HAZARD_POWER_FIBER_CUT, decodedHaz.hazardType)
+    assertEquals(haz.latE5, decodedHaz.latE5)
+    assertEquals(haz.lonE5, decodedHaz.lonE5)
 
-    // Star/Bridge graph: hub connects leaf1, leaf2, leaf3 -> hub has highest betweenness
-    val analyzer = NetworkBtamAnalyzer()
-    val net = analyzer.analyzeNetwork(
-      listOf(
-        InteractionEdge("leaf1", "hub", 2.0, "Telegram", 10L),
-        InteractionEdge("leaf2", "hub", 2.0, "Telegram", 20L),
-        InteractionEdge("hub", "leaf3", 1.5, "Telegram", 30L),
+    // MTU degradation strips heavy thumbnail and truncates long operator notes under 200B
+    val heavyOperatorPacket = PacketEnvelope(
+      roleMode = RoleMode.ROLE_FOB_LEAD,
+      priority = PacketPriority.PRIORITY_HAZARD_REPORT,
+      senderCallsign = "PUNA-FOB-40",
+      payload = PacketPayload.HazardReport(
+        hazardType = HazardType.HAZARD_ALBIZIA_DOWN,
+        latE5 = 1_955_190,
+        lonE5 = -15_501_310,
+        severity = 4,
+        shortNote = "Massive albizia trunk across both lanes of Highway 130 near 40th Ave blocking southbound traffic",
+        optionalThumbnailBytes = ByteArray(1024) { 0x5A },
       ),
     )
-    val hubNode = net.first { it.accountId == "hub" }
-    assertTrue(NetworkRoleInterpretation.HIGH_BETWEENNESS_BROKER in hubNode.roles)
-    assertTrue(hubNode.civilLibertiesNotice.contains("Network centrality alone"))
+    val degraded = heavyOperatorPacket.degradeForMtu(GroundOpsWireCodec.LORA_MAX_MTU_BYTES)
+    assertTrue(GroundOpsWireCodec.encode(degraded).size <= GroundOpsWireCodec.LORA_MAX_MTU_BYTES)
+    assertTrue((degraded.payload as PacketPayload.HazardReport).optionalThumbnailBytes.isEmpty())
 
-    // Spatiotemporal convergence across 2 distinct event types within 2km & 24h
-    val stCorrelator = SpatiotemporalCorrelator()
-    val conv = stCorrelator.detectConvergencePoints(
-      listOf(
-        SpatiotemporalEvent("e1", SpatiotemporalEventType.COMMUNICATION_SPIKE, "Spike", 10_000L, 19.5519, -155.0131, "AUTH-1"),
-        SpatiotemporalEvent("e2", SpatiotemporalEventType.COMMUNITY_EVENT, "Town Hall", 20_000L, 19.5530, -155.0120, "AUTH-2"),
+    // 2. Meshtastic PortNum.PRIVATE_APP (256) wrapper + 0x94 0xC3 USB-OTG Serial Framer
+    val toRadio = PrivateAppPacketCodec.encodeToRadio(encoded, channelIndex = 1, hopLimit = 3)
+    val framed = MeshtasticSerialFramer.frame(toRadio)
+    assertEquals(MeshtasticSerialFramer.START_BYTE_1, framed[0])
+    assertEquals(MeshtasticSerialFramer.START_BYTE_2, framed[1])
+    val decoder = MeshtasticSerialFramer.StreamDecoder()
+    val part1 = decoder.feed(framed.copyOfRange(0, 7))
+    val part2 = decoder.feed(framed.copyOfRange(7, framed.size))
+    assertTrue(part1.isEmpty())
+    assertEquals(1, part2.size)
+    assertTrue(toRadio.contentEquals(part2.first()))
+
+    // 3. Deterministic Stay-Behind COOP State Machine (30m -> RED, 24h -> BLACK, asymmetric signed stand-down)
+    val baseTime = 1_765_200_000L
+    val verifier = AuthorityVerifier()
+    val coop = StayBehindStateMachine(
+      verifier = verifier,
+      initialState = CoopState(
+        posture = OpsPosture.GREEN,
+        authority = CommandAuthority.COUNTY_CENTRALIZED,
+        lastAuthoritySequenceNum = 1L,
+        lastCivilDefenseHeartbeatSec = baseTime,
       ),
     )
+    // WAN lost at t=0 -> AMBER
+    val sAmber = coop.evaluateConnectivity(wanReachable = false, nowEpochSec = baseTime + 10L)
+    assertEquals(OpsPosture.AMBER, sAmber.posture)
+    // WAN lost >= 30m -> RED + PUNA_KAU_SECTOR_LEAD + OLED Tactical auto-engage
+    val sRed = coop.evaluateConnectivity(wanReachable = false, nowEpochSec = baseTime + 1_820L)
+    assertEquals(OpsPosture.RED, sRed.posture)
+    assertEquals(CommandAuthority.PUNA_KAU_SECTOR_LEAD, sRed.authority)
+    assertTrue(sRed.posture.autoEngagesOledTactical)
+
+    // Unverified stand-down to GREEN is strictly rejected
+    assertTrue(coop.escalatePosture(OpsPosture.GREEN, "Unverified spoof").isFailure)
+
+    // 24h Civil Defense timeout -> BLACK + LOCAL_FOB_STAY_BEHIND
+    val sBlack = coop.evaluateConnectivity(wanReachable = false, nowEpochSec = baseTime + 86_500L)
+    assertEquals(OpsPosture.BLACK, sBlack.posture)
+    assertEquals(CommandAuthority.LOCAL_FOB_STAY_BEHIND, sBlack.authority)
+
+    // Replay sequence number (seq <= 1) rejected even if validly signed
+    val replayToken = verifier.signAuthorityToken(
+      targetPostureCode = OpsPosture.GREEN.code,
+      authorityCode = CommandAuthority.COUNTY_CENTRALIZED.code,
+      sequenceNum = 1L,
+      designatedLeadCallsign = "HCCD-OPS",
+      activeFobSite = HubSite.UPPER_AINALOA_CENTRAL,
+      reason = "Replay attempt",
+    )
+    assertTrue(coop.applySignedAuthorityToken(replayToken, nowEpochSec = baseTime + 87_000L).isFailure)
+
+    // Tampered signature rejected
+    val validToken = verifier.signAuthorityToken(
+      targetPostureCode = OpsPosture.GREEN.code,
+      authorityCode = CommandAuthority.COUNTY_CENTRALIZED.code,
+      sequenceNum = 2L,
+      designatedLeadCallsign = "HCCD-OPS",
+      activeFobSite = HubSite.UPPER_AINALOA_CENTRAL,
+      reason = "Official County Civil Defense stand-down",
+    )
+    val tampered = validToken.copy(signatureBytes = validToken.signatureBytes.copyOf().also { it[0] = (it[0].toInt() xor 0xFF).toByte() })
+    assertTrue(coop.applySignedAuthorityToken(tampered, nowEpochSec = baseTime + 87_000L).isFailure)
+
+    // Authentic signed token with seq #2 succeeds -> returns cleanly to GREEN
+    val standDown = coop.applySignedAuthorityToken(validToken, nowEpochSec = baseTime + 87_000L)
+    assertTrue(standDown.isSuccess)
+    assertEquals(OpsPosture.GREEN, standDown.getOrThrow().posture)
+    assertEquals(2L, standDown.getOrThrow().lastAuthoritySequenceNum)
+
+    // 4. Multi-Agency Watch AI Social Scraper deterministic classifier, convergence, & Civil Defense CSV export
+    val ctItem = AiSocialScraperEngine.classifySignal(
+      sourcePlatform = "Telegram Watch",
+      channelLabel = "Puna Public Ops",
+      text = "Suspicious perimeter breach and sabotage reported near Orchidland substation and Hwy 130.",
+      timestampMs = baseTime * 1000L,
+      corroborated = true,
+    )
+    assertEquals(WatchCategory.COUNTER_TERROR_WATCH, ctItem.watchCategory)
+    assertTrue(ctItem.riskLevel == WatchRiskLevel.HIGH || ctItem.riskLevel == WatchRiskLevel.CRITICAL)
+    assertTrue(ctItem.latitude != null && ctItem.longitude != null)
+
+    val conv = AiSocialScraperEngine.extractConvergencePoints(listOf(ctItem))
     assertEquals(1, conv.size)
 
-    // Orchestrator triage: imminent threat bypasses to EMERGENCY_RESPONSE; Phase 6 reassessment updates phase
-    val orchestrator = BtamCycleOrchestrator()
-    val imminentCase = orchestrator.runAssessmentCycle(
-      reports = listOf(
-        AuthorizedReport(
-          sourceType = AuthorizedSourceType.ORGANIZATIONAL_REPORTING_CHANNEL,
-          systemDomain = SystemDomain.PHYSICAL_SECURITY,
-          platform = "Internal",
-          spaceType = CommunicationSpace.CLOSED_OR_PRIVATE,
-          timestampEpochMs = 100L,
-          rawContent = "Imminent threat report",
-          legalAuthorityRef = "ORG-EMG",
-          evaluation = BtamEvidenceEvaluation("Verified", 1, 0.9, 0.9),
-          isImminentThreatToLife = true,
-        ),
-      ),
-      accountIdentifiers = emptyMap(),
-      observations = emptyList(),
-      edges = emptyList(),
-      spatiotemporalEvents = emptyList(),
-      observedIndicators = emptySet(),
-      observedThemes = emptySet(),
-      motives = emptyList(),
-      grievances = emptyList(),
-      stressors = emptyList(),
-      protectiveFactors = emptyList(),
+    val anomalies = AiSocialScraperEngine.buildDigitalTrafficAnomalies(
+      hdotIncidents = HdotGoAkamaiRepository.defaultBigIslandCorridors(),
+      adsbTracks = emptyList(),
+      nwsAlerts = emptyList(),
+      watchItems = listOf(ctItem),
+      loRaConnected = false,
     )
-    assertEquals(InquiryTier.EMERGENCY_RESPONSE, imminentCase.inquiryTier)
+    assertEquals(4, anomalies.size)
 
-    val baseline = BtamBaselineCaseFactory.buildOrchidlandCase(orchestrator)
-    assertEquals(BtamCyclePhase.PHASE_5_THREAT_MANAGEMENT, baseline.currentPhase)
-    val reassessed = orchestrator.reassessCase(
-      baseline,
-      MonitoringCheckpoint(
-        escalationIndicatorsChanged = true,
-        communicationBehaviorDelta = "Stabilized",
-        newRiskFactors = emptyList(),
-        mitigationEffectivenessNotes = "EAP engaged",
-        updatedConcernLevel = RiskConcernLevel.LOW_CONTEXTUAL,
-      ),
+    val csv = GroundOpsDataExporter.buildInventoriesCsv(
+      listOf(HubResourceSummary("ORCHIDLAND_40TH_FOB", "WATER_GAL", 12_500L, baseTime * 1000L)),
     )
-    assertEquals(BtamCyclePhase.PHASE_6_CONTINUOUS_ASSESSMENT, reassessed.currentPhase)
-    assertEquals(1, reassessed.reassessmentHistory.size)
-
-    // Webhook adapter converts ParsedSocialSignal cleanly
-    val (whReps, whObs) = SocialSignalToBtamAdapter.convert(
-      listOf(ParsedSocialSignal("Telegram", "user808", "puna-public", "Highway 130 closure alert", 5000L, true)),
-    )
-    assertEquals(1, whReps.size)
-    assertEquals(1, whObs.size)
+    assertTrue(csv.contains("hub_site,resource_key,net_quantity,last_updated_ms"))
+    assertTrue(csv.contains("ORCHIDLAND_40TH_FOB,WATER_GAL,12500"))
   }
 
   @Test
@@ -348,7 +405,7 @@ class VeriScopeEngineUnitTest {
     val palette = com.example.model.paletteForMode(com.example.model.MapVisualThemeMode.MALAMA_WARM_LINEN)
     assertEquals(Color(0xFFFAF6EE), palette.canvasBackground)
     assertEquals(Color(0xFF3E7861), palette.legendAccent)
-    assertEquals(3, com.example.ui.theme.ThemePosture.entries.size)
+    assertEquals(4, com.example.ui.theme.ThemePosture.entries.size)
   }
 
   @Test
@@ -357,8 +414,8 @@ class VeriScopeEngineUnitTest {
     assertEquals(6, roles.size)
     assertEquals(6, roles.map { it.seatAngleDeg }.distinct().size)
     assertEquals(
-      com.example.model.IslandRole.BTAM_PREVENTION_LEAD,
-      com.example.model.IslandRole.fromKey("BTAM_PREVENTION_LEAD"),
+      com.example.model.IslandRole.WATCH_COMMANDER,
+      com.example.model.IslandRole.fromKey("WATCH_COMMANDER"),
     )
     assertEquals(
       com.example.model.IslandRole.COMMUNITY_MEDIATOR,
@@ -473,15 +530,15 @@ class VeriScopeEngineUnitTest {
   }
 
   @Test
-  fun `btam mapping, two way anonymous replies, and gateway memory wipe work end to end`() = runBlocking {
+  fun `watch desk mapping, two way anonymous replies, and gateway memory wipe work end to end`() = runBlocking {
     val preview = EphemeralPreviewZeroCollectionTransport()
     val gateway = AnonymousBystanderGateway(preview)
     val session = AnonymousBystanderSession()
-    val rawChars = "Observed threatening notes left at Puna staging shed; call witness@test.com.".toCharArray()
+    val rawChars = "Observed suspicious device near Puna staging shed; call witness@test.com.".toCharArray()
 
     val result = gateway.submitReport(
       session = session,
-      category = BystanderConcernCategory.THREATENING_COMMUNICATION,
+      category = BystanderConcernCategory.SUSPICIOUS_RECONNAISSANCE,
       isEmergencyImminent = true,
       rawDescription = rawChars,
       voluntaryLocationText = "Puna Staging Shed",
@@ -499,18 +556,20 @@ class VeriScopeEngineUnitTest {
     val payload: ZeroCollectionBystanderPayload = queued.first().payload
     assertFalse(payload.incidentDescription.contains("witness@test.com"))
 
-    // Verify BTAM mapping preserves emergency flag and omits identity
-    val btamReport = payload.toBtamAuthorizedReport()
-    assertTrue(btamReport.isImminentThreatToLife)
-    assertEquals("VOLUNTARY_ANONYMOUS_BYSTANDER_ZERO_COLLECTION", btamReport.legalAuthorityRef)
+    // Verify Multi-Agency Watch Desk mapping preserves emergency flag and omits identity
+    val watchSummary = payload.toZeroCollectionWatchSummary()
+    assertTrue(watchSummary.contains("Zero-PII Attested"))
+    val scrapedItem = AiSocialScraperEngine.fromAnonymousBystander(payload)
+    assertEquals("Anonymous Bystander", scrapedItem.sourcePlatform)
+    assertTrue(scrapedItem.riskScore >= 60)
 
-    // Verify anonymous two-way follow-up between BTAM analyst and bystander
-    preview.postBtamTeamQuestion(payload.receiptHashSha256, "Are others currently near the shed?")
+    // Verify anonymous two-way follow-up between Watch Desk analyst and bystander
+    preview.postWatchDeskQuestion(payload.receiptHashSha256, "Are others currently near the shed?")
     gateway.postAnonymousFollowUp(session, result.receiptPassphrase, "Area is now clear.")
     val thread = gateway.checkFollowUpMessages(session, result.receiptPassphrase)
     assertEquals(2, thread.size)
-    assertTrue(thread[0].fromBtamTeam)
-    assertFalse(thread[1].fromBtamTeam)
+    assertTrue(thread[0].fromWatchDesk)
+    assertFalse(thread[1].fromWatchDesk)
   }
 
   @Test
@@ -595,7 +654,7 @@ class VeriScopeEngineUnitTest {
     )
     assertEquals(null, filteredOut)
 
-    // Viewport-aligned NOAA Doppler WMS URL formatting with radar site and cache buster
+    // Viewport-aligned NOAA Doppler WMS URL formatting with valid GeoServer workspace, STYLES, and cache buster
     val wmsUrl = HawaiiDopplerUrlBuilder.buildViewportWmsRadarUrl(
       site = HawaiiDopplerUrlBuilder.RadarSite.PHWA_SOUTH,
       bounds = ViewportFrustumBounds(19.1234, 19.9876, -155.8765, -154.6543),
@@ -603,9 +662,84 @@ class VeriScopeEngineUnitTest {
       height = 768,
       cacheBuster = 998877L,
     )
-    assertTrue(wmsUrl.contains("LAYERS=phwa_sr_bvel"))
+    assertTrue(wmsUrl.contains("/geoserver/phwa/wms?"))
+    assertTrue(wmsUrl.contains("LAYERS=phwa_sr_bref"))
+    assertTrue(wmsUrl.contains("STYLES="))
     assertTrue(wmsUrl.contains("BBOX=19.1234,-155.8765,19.9876,-154.6543"))
     assertTrue(wmsUrl.endsWith("&_t=998877"))
+
+    val velUrl = HawaiiDopplerUrlBuilder.buildViewportWmsRadarUrl(
+      site = HawaiiDopplerUrlBuilder.RadarSite.PHWA_VELOCITY,
+      bounds = ViewportFrustumBounds(19.1234, 19.9876, -155.8765, -154.6543),
+    )
+    assertTrue(velUrl.contains("/geoserver/phwa/wms?"))
+    assertTrue(velUrl.contains("LAYERS=phwa_sr_bvel"))
+
+    // Resilient NOAA radar fallback chain covers workspace WMS, root GeoServer WMS, MRMS mosaic, and nowCOAST NEXRAD
+    val radarChain = HawaiiDopplerUrlBuilder.buildResilientViewportRadarUrls(
+      site = HawaiiDopplerUrlBuilder.RadarSite.PHKM_KOHALA,
+      bounds = ViewportFrustumBounds(19.1, 20.3, -156.1, -154.8),
+    )
+    assertEquals(4, radarChain.size)
+    assertTrue(radarChain[0].contains("/geoserver/phkm/wms?"))
+    assertTrue(radarChain[1].contains("/geoserver/wms?") && radarChain[1].contains("LAYERS=phkm:phkm_sr_bref"))
+    assertTrue(radarChain[2].contains("/geoserver/hawaii/wms?") && radarChain[2].contains("LAYERS=hawaii_bref_qcd"))
+    assertTrue(radarChain[3].contains("nowcoast.noaa.gov"))
+  }
+
+  @Test
+  fun `nasa gibs and noaa goes satellite builders align to viewport, omit invalid dates, and provide resilient fallbacks`() {
+    val bounds = ViewportFrustumBounds(19.15, 20.05, -155.85, -154.75)
+
+    // Default Latest mode omits TIME so GIBS always serves its latest valid UTC observation
+    val latestUrl = NasaGibsUrlBuilder.buildViewportWmsUrl(
+      bounds = bounds,
+      width = 576,
+      height = 1024,
+      layer = SatelliteImageryLayer.VIIRS_SNPP,
+      isoDate = "",
+    )
+    assertTrue(latestUrl.contains("gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi"))
+    assertTrue(latestUrl.contains("LAYERS=VIIRS_SNPP_CorrectedReflectance_TrueColor"))
+    assertTrue(latestUrl.contains("STYLES=default"))
+    assertTrue(latestUrl.contains("WIDTH=576&HEIGHT=1024"))
+    assertFalse("Latest mode must omit TIME parameter", latestUrl.contains("TIME="))
+
+    // Resilient chain for dated VIIRS SNPP steps through dated -> latest -> NOAA-20 -> Blue Marble
+    val chain = NasaGibsUrlBuilder.buildResilientViewportUrls(
+      bounds = bounds,
+      width = 576,
+      height = 1024,
+      layer = SatelliteImageryLayer.VIIRS_SNPP,
+      isoDate = "2026-10-15",
+    )
+    assertEquals(4, chain.size)
+    assertTrue(chain[0].contains("TIME=2026-10-15"))
+    assertFalse(chain[1].contains("TIME="))
+    assertTrue(chain[2].contains("VIIRS_NOAA20_CorrectedReflectance_TrueColor"))
+    assertTrue(chain[3].contains("BlueMarble_NextGeneration"))
+    assertFalse(chain[3].contains("TIME="))
+
+    // NOAA GOES-18 direct Hawaii sector URL & viewport WMS 1.1.1 (lon,lat order)
+    val goesDirect = NoaaGoesSatelliteUrlBuilder.buildHawaiiSectorImageUrl(
+      band = NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.GEOCOLOR,
+      resolutionPx = 1200,
+      cacheBuster = 42L,
+    )
+    assertEquals(
+      "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/GEOCOLOR/1200x1200.jpg?_t=42",
+      goesDirect,
+    )
+    val goesWms = NasaGibsUrlBuilder.buildViewportWmsUrl(
+      bounds = bounds,
+      width = 640,
+      height = 960,
+      layer = SatelliteImageryLayer.NOAA_GOES_WEST_IR,
+    )
+    assertTrue(goesWms.contains("mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_ir.cgi"))
+    assertTrue(goesWms.contains("VERSION=1.1.1"))
+    assertTrue(goesWms.contains("SRS=EPSG:4326"))
+    assertTrue(goesWms.contains("BBOX=-155.85000,19.15000,-154.75000,20.05000"))
   }
 
   @Test
@@ -648,7 +782,7 @@ class VeriScopeEngineUnitTest {
   @Test
   fun `startup disclosures catalog covers all apis and webhooks with unique ids and legal disclaimers`() {
     val all = StartupDisclosuresCatalog.allIntegrations
-    assertEquals(21, all.size)
+    assertEquals(29, all.size)
 
     val uniqueIds = all.map { it.id }.toSet()
     assertEquals("Every API and webhook must have a unique ID", all.size, uniqueIds.size)
@@ -656,6 +790,8 @@ class VeriScopeEngineUnitTest {
 
     val requiredIds = setOf(
       "NASA-GIBS-WMS",
+      "NOAA-GOES18-STAR",
+      "IEM-GOES-WEST-WMS",
       "NASA-EONET-V3",
       "NOAA-NCEP-WMS",
       "OPENSKY-ADSB-STATES",
@@ -663,16 +799,22 @@ class VeriScopeEngineUnitTest {
       "STAC-SENTINEL-2-L2A",
       "OSM-RASTER-TILES",
       "OPENSEAMAP-SEAMARKS",
+      "NWS-ALERTS-HI",
+      "HDOT-HIGIS-TRANSPORT",
       "bystanderSubmitReport",
       "bystanderFetchReplies",
       "bystanderPostReply",
       "WEBHOOK-FB-GRAPH-INGEST",
       "WEBHOOK-TG-BOT-INGEST",
       "WEBHOOK-ADVISORY-DISPATCH",
+      "WEBHOOK-WEATHER-AUTOMATION",
+      "PUBLIC-SOCIAL-SCRAPER",
+      "GROUNDOPS-EDGE-SYNC",
       "USGS-HVO-WEBCAMS",
       "faa-hilo-e",
       "UH-MKWC-WEBCAMS",
       "HILO-BAY-CAM",
+      "GOAKAMAI-TRAFFIC-CAMS",
       "FIREBASE-AI-LOGIC",
       "FIREBASE-AUTH-GOOGLE-CM",
       "FIREBASE-FIRESTORE",
@@ -687,9 +829,12 @@ class VeriScopeEngineUnitTest {
 
     // Category and query filtering
     val webhooks = StartupDisclosuresCatalog.filterIntegrations(IntegrationCategory.WEBHOOKS_RELAYS)
-    assertEquals(6, webhooks.size)
+    assertEquals(9, webhooks.size)
     assertTrue(webhooks.any { it.id == "bystanderSubmitReport" })
     assertTrue(webhooks.any { it.id == "WEBHOOK-ADVISORY-DISPATCH" })
+    assertTrue(webhooks.any { it.id == "WEBHOOK-WEATHER-AUTOMATION" })
+    assertTrue(webhooks.any { it.id == "PUBLIC-SOCIAL-SCRAPER" })
+    assertTrue(webhooks.any { it.id == "GROUNDOPS-EDGE-SYNC" })
 
     val phwaMatches = StartupDisclosuresCatalog.filterIntegrations(null, "phwa_sr_bvel")
     assertEquals(1, phwaMatches.size)
@@ -768,5 +913,109 @@ class VeriScopeEngineUnitTest {
     assertTrue(AnonymousBystanderProvider.isUsingLiveHttpsRelay)
     AnonymousBystanderProvider.updateRuntimeRelayUrl(null)
     assertFalse(AnonymousBystanderProvider.isUsingLiveHttpsRelay)
+  }
+
+  @Test
+  fun `alohaisaiah planetary app modules constellation has unique satellites, valid edges, and clean projection`() {
+    val moduleNodes = Roundtable3dCatalog.nodesForMode(com.example.model.PlanetaryOrbitalMode.APP_MODULES)
+    val moduleEdges = Roundtable3dCatalog.edgesForMode(com.example.model.PlanetaryOrbitalMode.APP_MODULES)
+    val ids = moduleNodes.map { it.id }.toSet()
+
+    assertEquals(8, moduleNodes.size)
+    assertEquals(8, ids.size)
+    assertTrue(moduleEdges.isNotEmpty())
+    assertTrue(moduleEdges.all { it.fromId in ids && it.toId in ids })
+    assertEquals("mod_geospatial_map", Roundtable3dCatalog.findNodeById("mod_geospatial_map")?.id)
+    assertTrue(Roundtable3dCatalog.connectedNodeIds("mod_geospatial_map").contains("mod_satellite_feeds"))
+
+    val projected = Roundtable3dProjector.projectNodesSorted(
+      nodes = moduleNodes,
+      yawDeg = 12f,
+      pitchDeg = 30f,
+      panX = 0f,
+      panY = 0f,
+      zoom = 1.0f,
+      viewportWidth = 1080f,
+      viewportHeight = 1920f,
+    )
+    assertEquals(8, projected.size)
+  }
+
+  @Test
+  fun `hawaii multi agency nws alerts, 8 step weather webhook rules, correlation engine, and 7 band goes urls work end to end`() {
+    // 1. NWS event classification & UGC fallback polygon synthesis
+    assertEquals(NwsAlertCategory.FLASH_FLOOD_WARNING, NwsHawaiiAlertsRepository.classifyNwsEvent("Flash Flood Warning"))
+    assertEquals(NwsAlertCategory.WIND_ADVISORY, NwsHawaiiAlertsRepository.classifyNwsEvent("High Wind Warning"))
+    assertEquals(NwsAlertCategory.HIGH_SURF_WARNING, NwsHawaiiAlertsRepository.classifyNwsEvent("High Surf Warning"))
+    val punaPoly = NwsHawaiiAlertsRepository.fallbackPolygonForZones(listOf("HIZ025"), "Puna")
+    val kohalaPoly = NwsHawaiiAlertsRepository.fallbackPolygonForZones(listOf("HIZ026"), "Kohala")
+    assertTrue(punaPoly.size >= 4)
+    assertTrue(kohalaPoly.size >= 4)
+
+    val parsedAlerts = listOf(
+      WeatherWebhookEngine.buildRuleDrillAlert(WeatherAutomationRuleId.FLOOD_WARNING_RULE),
+      WeatherWebhookEngine.buildRuleDrillAlert(WeatherAutomationRuleId.HIGH_WIND_WARNING_RULE),
+    )
+    assertEquals(NwsAlertCategory.FLASH_FLOOD_WARNING, parsedAlerts[0].category)
+    assertEquals(NwsAlertCategory.WIND_ADVISORY, parsedAlerts[1].category)
+
+    // 2. 8-Step Weather Webhook Engine executes Rules #1, #2, #3 & surfaces nearby cameras
+    val cameras = HdotGoAkamaiRepository.defaultGoAkamaiAndHawaiiCameras("10:15 HST")
+    val plan = WeatherWebhookEngine.processAlertsThroughPipeline(
+      alerts = parsedAlerts,
+      enabledRules = WeatherAutomationRuleId.entries.toSet(),
+      cameras = cameras,
+      outboundWebhookConfigured = true,
+    )
+    assertEquals(2, plan.eventLogs.size)
+    assertEquals(WebhookPipelineStage.entries.size, plan.eventLogs.first().completedStages.size)
+    assertTrue(WeatherAutomationRuleId.FLOOD_WARNING_RULE in plan.eventLogs[0].triggeredRules)
+    assertTrue(WeatherAutomationRuleId.HIGH_WIND_WARNING_RULE in plan.eventLogs[1].triggeredRules)
+    assertTrue(HdotOverlayCategory.EVACUATION_ROUTES in plan.hdotCategoriesToHighlight)
+    assertTrue(plan.enableTrafficOverlay)
+    assertTrue(plan.surfacedCameraIds.isNotEmpty())
+    assertTrue(plan.focusCoordinates != null)
+
+    // 3. Cross-Layer Correlation Engine synthesizes Transport x Weather x Aviation x Emergency advisories
+    val corridors = HdotGoAkamaiRepository.defaultBigIslandCorridors()
+    val correlations = CrossLayerCorrelationEngine.correlate(
+      corridors = corridors,
+      weatherAlerts = parsedAlerts,
+      tfrs = emptyList(),
+      airports = HawaiiEmergencyManagementCatalog.airports,
+      emergencyNodes = HawaiiEmergencyManagementCatalog.operationalNodes,
+      cameras = cameras,
+    )
+    assertTrue(correlations.isNotEmpty())
+    assertTrue(correlations.any { it.district == BigIslandDistrict.HILO || it.district == BigIslandDistrict.PUNA })
+    assertTrue(correlations.any { it.title.contains("Wind", ignoreCase = true) || it.title.contains("Flood", ignoreCase = true) })
+
+    // 4. Expanded 7-band GOES-18 + Doppler Products + NOAA Forecast WMS URL builders
+    assertEquals(7, NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.entries.size)
+    val fireChain = NoaaGoesSatelliteUrlBuilder.buildResilientHawaiiSectorUrls(
+      band = NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.FIRE_DETECTION,
+      cacheBuster = 99L,
+    )
+    assertTrue(fireChain.size >= 3)
+    assertTrue(fireChain.first().contains("/FireTemperature/"))
+
+    val bounds = ViewportFrustumBounds(19.1, 20.2, -156.1, -154.8)
+    val rainUrls = WeatherForecastUrlBuilder.buildDopplerProductUrls(
+      product = DopplerRadarProduct.RAINFALL_RATES,
+      site = HawaiiDopplerUrlBuilder.RadarSite.MRMS_HAWAII,
+      bounds = bounds,
+    )
+    assertTrue(rainUrls.first().contains("analysis_meteohydro_sfc_qpe_time"))
+
+    val windForecast = WeatherForecastUrlBuilder.buildForecastOverlayUrls(
+      forecastLayer = WeatherForecastLayer.WIND,
+      bounds = bounds,
+    )
+    assertEquals(1, windForecast.size)
+    assertTrue(windForecast.first().contains("ndfd_windspeed"))
+
+    // 5. New pre-wired Secret Vault slots exist
+    assertTrue(PreWiredSecretSlot.WEATHER_WEBHOOK_RELAY_URL.requiresHttpsUrl)
+    assertFalse(PreWiredSecretSlot.GOOGLE_MAPS_API_KEY.requiresHttpsUrl)
   }
 }

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "VeriScope"
+rootProject.name = "AlohaIsaiah"
 
 include(":app")

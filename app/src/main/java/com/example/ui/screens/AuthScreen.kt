@@ -114,20 +114,39 @@ fun AuthScreen(
       verticalArrangement = Arrangement.spacedBy(14.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      // Crisp Centered Brand Wordmark above Starting Role Wheel
+      // Crisp Centered AlohaIsaiah (AI) Brand Wordmark above Starting Role Wheel
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
+        androidx.compose.foundation.layout.Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.6.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+          )
+          Surface(
+            color = MaterialTheme.colorScheme.primary,
+            shape = RoundedCornerShape(999.dp),
+            modifier = Modifier.testTag("auth_ai_short_badge"),
+          ) {
+            Text(
+              text = stringResource(R.string.app_short_name),
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.ExtraBold,
+              letterSpacing = 1.sp,
+              color = MaterialTheme.colorScheme.onPrimary,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+          }
+        }
         Text(
-          text = stringResource(R.string.app_name).uppercase(),
-          style = MaterialTheme.typography.headlineMedium,
-          fontWeight = FontWeight.ExtraBold,
-          letterSpacing = 1.2.sp,
-          color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-          text = "Mālama Hawaiʻi Island · Community Safety & Prevention Network",
+          text = stringResource(R.string.app_subtitle),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center,

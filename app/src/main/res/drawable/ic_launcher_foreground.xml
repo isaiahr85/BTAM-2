@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_veriscope_launcher_fg"
+        android:drawable="@drawable/veriscope_malama_emblem"
         android:gravity="center" />
 </layer-list>

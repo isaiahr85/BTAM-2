@@ -107,11 +107,11 @@ object MalamaCommunityCatalog {
       focusTag = "Care Circle",
     ),
     IslandDialogueItem(
-      id = "dlg-waimea-btam",
-      title = "Waimea Roundtable: Behavioral Threat ID Workshop",
+      id = "dlg-waimea-watch",
+      title = "Waimea Roundtable: Multi-Agency Watch & COOP Drill",
       scheduleAndLocation = "Tomorrow, 10:00 AM · Waimea Community Center",
-      facilitatorNote = "Non-punitive behavioral assessment & de-escalation practice.",
-      focusTag = "BTAM Guide",
+      facilitatorNote = "Emergency comms continuity, LoRa relay readiness & bystander reporting.",
+      focusTag = "Watch & COOP",
     ),
     IslandDialogueItem(
       id = "dlg-hilo-resilience",
@@ -215,13 +215,13 @@ fun MalamaCommandOverviewPanel(
           testTagName = "overview_tile_care_circles",
         )
         IslandSignatureTile(
-          title = "Behavioral Threat ID",
-          subtitle = "BTAM Section X & guides",
+          title = "Watch & AI Scraper",
+          subtitle = "Anti-terror & traffic monitor",
           icon = Icons.Filled.Shield,
           tone = IslandTone.KOA,
-          onClick = { onSelectCommandTab(CommandSubTab.BTAM) },
+          onClick = { onSelectCommandTab(CommandSubTab.WATCH_OPS) },
           modifier = Modifier.weight(1f),
-          testTagName = "overview_tile_btam",
+          testTagName = "overview_tile_watch_ops",
         )
       }
       Row(
@@ -253,12 +253,22 @@ fun MalamaCommandOverviewPanel(
     EditorialSectionEyebrow("Prevention & Collaboration")
 
     EditorialActionRowCard(
-      title = "Behavioral Threat Identification Guide",
-      subtitle = "Recognize early indicators, de-escalate, and connect individuals with caring support. Non-punitive early intervention.",
+      title = "Multi-Agency Watch & AI Social Scraper",
+      subtitle = "Monitor live public feeds, digital traffic & RF anomalies, Gemini briefings, and zero-PII bystander intake.",
       icon = Icons.Filled.Shield,
       tone = IslandTone.SAGE,
-      onClick = { onSelectCommandTab(CommandSubTab.BTAM) },
-      testTagName = "overview_action_btam_guide",
+      onClick = { onSelectCommandTab(CommandSubTab.WATCH_OPS) },
+      testTagName = "overview_action_watch_ops",
+    )
+
+    EditorialActionRowCard(
+      title = "GroundOps Tactical HUD & 4-Tier Failover",
+      subtitle = "Stay-Behind COOP posture, CRDT hub inventories, 915 MHz Meshtastic LoRa packets, and local 12V edge sync.",
+      icon = Icons.Filled.Security,
+      tone = IslandTone.KOA,
+      onClick = { onSelectCommandTab(CommandSubTab.GROUND_OPS) },
+      actionButtonLabel = "GroundOps",
+      testTagName = "overview_action_ground_ops",
     )
 
     EditorialActionRowCard(
@@ -440,7 +450,7 @@ fun CommunityCareWorkspacePanel(
   rsvpedDialogueIds: Set<String>,
   onToggleDialogueRsvp: (String) -> Unit,
   onRequestCommunityCare: () -> Unit,
-  onOpenBtamGuide: () -> Unit,
+  onOpenWatchDesk: () -> Unit,
   onOpenAnonymousBystanderReport: () -> Unit = {},
   activeRole: IslandRole = IslandRole.COMMUNITY_MEDIATOR,
 ) {
@@ -628,12 +638,12 @@ fun CommunityCareWorkspacePanel(
     }
 
     EditorialActionRowCard(
-      title = "Open Behavioral Threat ID (BTAM Section X)",
-      subtitle = "Review structured behavioral risk pathways and supportive intervention milestones.",
+      title = "Open Multi-Agency Watch & AI Scraper Desk",
+      subtitle = "Correlate public feeds, digital traffic anomalies, and zero-collection bystander safety reports.",
       icon = Icons.Filled.Shield,
       tone = IslandTone.KOA,
-      onClick = onOpenBtamGuide,
-      testTagName = "care_open_btam_card",
+      onClick = onOpenWatchDesk,
+      testTagName = "care_open_watch_card",
     )
   }
 }
@@ -674,7 +684,7 @@ fun RequestCommunityCareDialog(
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-          text = "Confidential, care-first support request saved directly to your encrypted VeriScope Casebook for follow-up and supportive outreach.",
+          text = "Confidential, care-first support request saved directly to your encrypted AlohaIsaiah (AI) Casebook for follow-up and supportive outreach.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

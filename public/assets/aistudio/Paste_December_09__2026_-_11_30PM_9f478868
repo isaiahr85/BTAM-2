@@ -1,0 +1,611 @@
+## Part I: `MeshtasticLoRaTransport` (USB-Serial & BLE Bridge for Heltec T114)
+
+The Heltec Mesh Node T114 runs on an **nRF52840** MCU with native USB CDC-ACM support and ultra-low idle draw. In `RED` and `BLACK` postures, the transport prefers a **wired USB-OTG connection** over BLE to eliminate Bluetooth RF overhead, minimize handset battery drain, and avoid pairing drops during field movement.
+
+### 1. Physical Framing & Channel Isolation
+
+* **Serial Framing:** Meshtastic's stream protocol prefixes every Protobuf frame (`ToRadio` / `FromRadio`) with a 4-byte header: `[0x94, 0xC3, lengthMSB, lengthLSB]`.
+* **BLE GATT Fallback:** Uses Meshtastic's standard service UUID (`6ba1b218-15a8-461f-9fa8-5dcae273eafd`) with `ToRadio` writes (`f75c76d2-129e-4dad-a1dd-7866124401e7`), `FromRadio` reads (`2c55e69e-4993-11ed-b878-0242ac120002`), and `FromNum` notifications (`ed9da18c-a800-4f66-a670-aa7547e34453`).
+* **Port Isolation:** GroundOps packets are wrapped on `PortNum.PRIVATE_APP` (`256`) rather than `TEXT_MESSAGE_APP` (`1`), preventing binary telemetry and signed COOP tokens from cluttering public Puna/Kaʻū human chat channels.
+* **Channel Airtime Pacing:** Enforces a minimum inter-packet transmit interval (default 3 seconds for routine/ledger deltas; 0 ms bypass for `PRIORITY_LIFE_SAFETY_SOS`) to prevent flooding the 915 MHz `LongFast` channel across multi-hop albizia-cleared relays.
+
+---
+
+### 2. Driver & Transport Implementation (`MeshtasticLoRaTransport.kt`)
+
+```kotlin
+package org.puna.groundops.transport.tier3
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.puna.groundops.proto.PacketEnvelope
+import org.puna.groundops.proto.PacketPriority
+import org.puna.groundops.transport.CommsTransport
+import org.puna.groundops.transport.TransportTier
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * Abstracts the physical link to a Heltec T114 node (USB-OTG CDC-ACM or BLE GATT).
+ */
+interface MeshtasticLinkDriver {
+    val linkName: String
+    suspend fun isConnected(): Boolean
+    suspend fun writeToRadio(rawMeshFrame: ByteArray): Result<Unit>
+    fun incomingFromRadio(): Flow<ByteArray>
+}
+
+/**
+ * Meshtastic Serial Stream Framer (0x94 0xC3 + 16-bit big-endian payload length)
+ * used by UsbSerialT114Driver over Android UsbManager / usb-serial-for-android.
+ */
+object MeshtasticSerialFramer {
+    const val START_BYTE_1: Byte = 0x94.toByte()
+    const val START_BYTE_2: Byte = 0xC3.toByte()
+    const val MAX_FRAME_SIZE = 512
+
+    fun frame(toRadioProtobuf: ByteArray): ByteArray {
+        require(toRadioProtobuf.size <= MAX_FRAME_SIZE) {
+            "Meshtastic serial frame exceeds $MAX_FRAME_SIZE bytes"
+        }
+        val out = ByteArray(4 + toRadioProtobuf.size)
+        out[0] = START_BYTE_1
+        out[1] = START_BYTE_2
+        out[2] = ((toRadioProtobuf.size shr 8) and 0xFF).toByte()
+        out[3] = (toRadioProtobuf.size and 0xFF).toByte()
+        System.arraycopy(toRadioProtobuf, 0, out, 4, toRadioProtobuf.size)
+        return out
+    }
+
+    /**
+     * Stateful byte-stream decoder for continuous USB-OTG CDC-ACM reads.
+     */
+    class StreamDecoder {
+        private val buffer = ByteArrayOutputStream()
+        private var expectedLen = -1
+        private var state = 0 // 0=wait 0x94, 1=wait 0xC3, 2=read MSB, 3=read LSB, 4=read body
+        private var msb = 0
+
+        fun feed(chunk: ByteArray): List<ByteArray> {
+            val frames = mutableListOf<ByteArray>()
+            for (b in chunk) {
+                when (state) {
+                    0 -> if (b == START_BYTE_1) state = 1
+                    1 -> state = if (b == START_BYTE_2) 2 else 0
+                    2 -> { msb = b.toInt() and 0xFF; state = 3 }
+                    3 -> {
+                        expectedLen = (msb shl 8) or (b.toInt() and 0xFF)
+                        buffer.reset()
+                        state = if (expectedLen in 1..MAX_FRAME_SIZE) 4 else 0
+                    }
+                    4 -> {
+                        buffer.write(b.toInt())
+                        if (buffer.size() == expectedLen) {
+                            frames.add(buffer.toByteArray())
+                            buffer.reset()
+                            state = 0
+                        }
+                    }
+                }
+            }
+            return frames
+        }
+    }
+}
+
+/**
+ * Minimal Meshtastic ToRadio/MeshPacket wire wrapper targeting PortNum.PRIVATE_APP (256).
+ * Keeps core-transport decoupled from heavy full Meshtastic SDK dependencies.
+ */
+object PrivateAppPacketCodec {
+    const val PORTNUM_PRIVATE_APP = 256
+    const val BROADCAST_ADDR = 0xFFFFFFFF.toInt()
+
+    /**
+     * Wraps a GroundOps PacketEnvelope byte array into a Meshtastic ToRadio protobuf
+     * using standard proto3 field tags:
+     *   ToRadio.packet (field 1, length-delimited) ->
+     *     MeshPacket.to (field 2, fixed32), channel (field 3, varint),
+     *     decoded.portnum (field 4.1, varint=256), decoded.payload (field 4.2, bytes),
+     *     want_ack (field 10, bool), hop_limit (field 9, varint)
+     */
+    fun encodeToRadio(
+        groundOpsBytes: ByteArray,
+        channelIndex: Int = 0,
+        hopLimit: Int = 3,
+        wantAck: Boolean = true
+    ): ByteArray {
+        val dataMsg = ByteArrayOutputStream().apply {
+            writeVarintField(1, PORTNUM_PRIVATE_APP.toLong())
+            writeBytesField(2, groundOpsBytes)
+        }.toByteArray()
+
+        val meshPacket = ByteArrayOutputStream().apply {
+            writeFixed32Field(2, BROADCAST_ADDR)
+            if (channelIndex > 0) writeVarintField(3, channelIndex.toLong())
+            writeBytesField(4, dataMsg)
+            writeVarintField(9, hopLimit.coerceIn(1, 7).toLong())
+            if (wantAck) writeVarintField(10, 1L)
+        }.toByteArray()
+
+        return ByteArrayOutputStream().apply {
+            writeBytesField(1, meshPacket)
+        }.toByteArray()
+    }
+
+    private fun ByteArrayOutputStream.writeVarint(value: Long) {
+        var v = value
+        while (v and 0x7FL.inv() != 0L) {
+            write(((v and 0x7F) or 0x80).toInt())
+            v = v ushr 7
+        }
+        write((v and 0x7F).toInt())
+    }
+
+    private fun ByteArrayOutputStream.writeVarintField(fieldNum: Int, value: Long) {
+        writeVarint(((fieldNum shl 3) or 0).toLong())
+        writeVarint(value)
+    }
+
+    private fun ByteArrayOutputStream.writeFixed32Field(fieldNum: Int, value: Int) {
+        writeVarint(((fieldNum shl 3) or 5).toLong())
+        val buf = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(value)
+        write(buf.array())
+    }
+
+    private fun ByteArrayOutputStream.writeBytesField(fieldNum: Int, bytes: ByteArray) {
+        writeVarint(((fieldNum shl 3) or 2).toLong())
+        writeVarint(bytes.size.toLong())
+        write(bytes)
+    }
+}
+
+/**
+ * Tier 3 Transport: Drives USB-OTG first, falling back to BLE GATT automatically.
+ */
+class MeshtasticLoRaTransport(
+    private val usbDriver: MeshtasticLinkDriver,
+    private val bleDriver: MeshtasticLinkDriver,
+    private val privateChannelIndex: Int = 1 // Dedicated encrypted PSK channel for GroundOps
+) : CommsTransport {
+
+    override val tier: TransportTier = TransportTier.TIER3_MESHTASTIC_LORA
+
+    private val txMutex = Mutex()
+    private var lastTxMillis = 0L
+
+    private val _inboundEnvelopes = MutableSharedFlow<PacketEnvelope>(extraBufferCapacity = 64)
+    val inboundEnvelopes: Flow<PacketEnvelope> = _inboundEnvelopes.asSharedFlow()
+
+    private suspend fun selectActiveDriver(): MeshtasticLinkDriver? = when {
+        usbDriver.isConnected() -> usbDriver
+        bleDriver.isConnected() -> bleDriver
+        else -> null
+    }
+
+    override suspend fun isAvailable(): Boolean = selectActiveDriver() != null
+
+    override suspend fun transmit(payload: ByteArray, envelope: PacketEnvelope): Result<Unit> {
+        if (payload.size > tier.maxPayloadBytes) {
+            return Result.failure(IllegalArgumentException("Payload ${payload.size}B exceeds LoRa MTU"))
+        }
+
+        val driver = selectActiveDriver()
+            ?: return Result.failure(IllegalStateException("No Heltec T114 node reachable via USB-OTG or BLE"))
+
+        return txMutex.withLock {
+            // Respect 915 MHz airtime unless life-safety SOS
+            val minGapMs = if (envelope.priority == PacketPriority.PRIORITY_LIFE_SAFETY_SOS) 0L else 3_000L
+            val elapsed = System.currentTimeMillis() - lastTxMillis
+            if (elapsed < minGapMs) delay(minGapMs - elapsed)
+
+            val hopLimit = envelope.hopTtl.coerceIn(1, 5)
+            val wantAck = envelope.priority.number >= PacketPriority.PRIORITY_COMMAND_COOP.number
+            val toRadioBytes = PrivateAppPacketCodec.encodeToRadio(
+                groundOpsBytes = payload,
+                channelIndex = privateChannelIndex,
+                hopLimit = hopLimit,
+                wantAck = wantAck
+            )
+
+            val wireBytes = if (driver === usbDriver) {
+                MeshtasticSerialFramer.frame(toRadioBytes)
+            } else {
+                toRadioBytes // BLE GATT writes unframed ToRadio directly to characteristic
+            }
+
+            driver.writeToRadio(wireBytes).also { result ->
+                if (result.isSuccess) lastTxMillis = System.currentTimeMillis()
+            }
+        }
+    }
+
+    /**
+     * Called by the foreground service collector when FromRadio delivers a PRIVATE_APP payload.
+     */
+    suspend fun onPrivateAppPayloadReceived(rawPayload: ByteArray) {
+        runCatching { PacketEnvelope.parseFrom(rawPayload) }
+            .onSuccess { _inboundEnvelopes.emit(it) }
+    }
+}
+
+```
+
+### 3. BLE GATT & USB-OTG Binding Notes (Heltec T114)
+
+* **USB-OTG (`UsbSerialT114Driver`):** Filter `device_filter.xml` on Nordic/Heltec CDC-ACM VID/PID (`0x239A` / `0x1915` / `0x303A`) at **115200 baud, 8N1**. Assert `DTR = true` and `RTS = false` on connect; nRF52840 native USB halts serial output if DTR is not asserted.
+* **BLE (`BleGattT114Driver`):** Request MTU `512` immediately after connection, subscribe to `FromNum` notifications, and drain `FromRadio` in a loop until it returns a 0-byte read (Meshtastic's pull-queue pattern).
+
+---
+
+## Part II: SQLCipher Room Schema & CRDT Hub Inventory Sync
+
+During a prolonged Highway 130 severance, **Upper Ainaloa**, **HPP East**, **Nanawale (Lehua Rd)**, and **Orchidland (40th Ave FOB)** operate as partitioned islands. Standard last-write-wins rows overwrite concurrent water withdrawals or ALICE supply distributions when hubs reconnect.
+
+The storage layer solves this by splitting hub state into two conflict-free replicated data types (CRDTs) persisted inside a hardware-keyed **SQLCipher** database:
+
+1. **PN-Counter (`HubResourceCounterEntity`)** for additive/subtractive inventories (water gallons, LiFePO4 watt-hours, MRE/food kits, shelter headcount). Each operator/hub mutates only its own actor slot (`P` for restocks, `N` for consumption). Merging takes the element-wise maximum per actor—guaranteed commutative, associative, and idempotent across LoRa or Wi-Fi Direct sneakernet hops.
+2. **LWW-Register (`HubStatusRegisterEntity`)** for scalar status flags (Starlink link state, generator fuel %, Highway 130 passability), resolved deterministically by `(hybridTimestampMs, actorId)` tie-breaking.
+
+---
+
+### 1. Encrypted Room Database & Keystore Bootstrap (`GroundOpsDatabase.kt`)
+
+```kotlin
+package org.puna.groundops.data.db
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+@Database(
+    entities = [
+        OutboxPacketEntity::class,
+        HubResourceCounterEntity::class,
+        HubStatusRegisterEntity::class
+    ],
+    version = 1,
+    exportSchema = true
+)
+abstract class GroundOpsDatabase : RoomDatabase() {
+    abstract fun outboxDao(): OutboxDao
+    abstract fun crdtLedgerDao(): CrdtLedgerDao
+
+    companion object {
+        private const val DB_NAME = "groundops_encrypted.db"
+
+        fun create(context: Context): GroundOpsDatabase {
+            System.loadLibrary("sqlcipher")
+            val passphraseBytes = KeystorePassphraseProvider(context).getOrCreatePassphrase()
+            val factory = SupportOpenHelperFactory(passphraseBytes)
+
+            return Room.databaseBuilder(
+                context.applicationContext,
+                GroundOpsDatabase::class.java,
+                DB_NAME
+            )
+                .openHelperFactory(factory)
+                .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
+                .build()
+                .also {
+                    // Wipe raw passphrase from JVM heap immediately after factory copies it
+                    passphraseBytes.fill(0)
+                }
+        }
+    }
+}
+
+/**
+ * Generates a 32-byte random SQLCipher key wrapped by an Android Hardware Keystore AES-256-GCM key.
+ */
+class KeystorePassphraseProvider(private val context: Context) {
+    private val prefs = context.getSharedPreferences("groundops_vault_meta", Context.MODE_PRIVATE)
+    private val keyAlias = "groundops_sqlcipher_kek"
+
+    fun getOrCreatePassphrase(): ByteArray {
+        val secretKey = getOrCreateKeystoreKey()
+        val storedCipher = prefs.getString("wrapped_key", null)
+        val storedIv = prefs.getString("wrapped_iv", null)
+
+        if (storedCipher != null && storedIv != null) {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, Base64.decode(storedIv, Base64.NO_WRAP)))
+            return cipher.doFinal(Base64.decode(storedCipher, Base64.NO_WRAP))
+        }
+
+        val rawPassphrase = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+        val encrypted = cipher.doFinal(rawPassphrase)
+
+        prefs.edit()
+            .putString("wrapped_key", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString("wrapped_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .apply()
+
+        return rawPassphrase
+    }
+
+    private fun getOrCreateKeystoreKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(keyAlias, null) as? SecretKey)?.let { return it }
+
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val spec = KeyGenParameterSpec.Builder(
+            keyAlias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        keyGen.init(spec)
+        return keyGen.generateKey()
+    }
+}
+
+```
+
+---
+
+### 2. Room Entities & DAOs (`HubLedgerEntities.kt`)
+
+```kotlin
+package org.puna.groundops.data.db
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Entity(
+    tableName = "outbox_packets",
+    indices = [Index(value = ["transmitted", "priority", "createdEpochSec"])]
+)
+data class OutboxPacketEntity(
+    @PrimaryKey val packetUuid: ByteArray,
+    val serializedProto: ByteArray,
+    val priority: Int,
+    val createdEpochSec: Long,
+    val transmitted: Boolean = false,
+    val sentViaTier: String? = null,
+    val retryCount: Int = 0
+)
+
+/**
+ * PN-Counter CRDT row: one row per (hubSite, resourceKey, actorId).
+ * Total inventory for (hubSite, resourceKey) = SUM(positiveTotal) - SUM(negativeTotal).
+ */
+@Entity(
+    tableName = "hub_resource_counters",
+    primaryKeys = ["hubSite", "resourceKey", "actorId"]
+)
+data class HubResourceCounterEntity(
+    val hubSite: String,          // e.g., "UPPER_AINALOA_CENTRAL", "ORCHIDLAND_40TH_FOB"
+    val resourceKey: String,      // e.g., "WATER_GAL", "ALICE_FOOD_KITS", "SHELTER_OCCUPANTS", "BATTERY_WH"
+    val actorId: String,          // Operator callsign or edge-node ID
+    val positiveTotal: Long,      // Monotonically non-decreasing additions / restocks
+    val negativeTotal: Long,      // Monotonically non-decreasing consumptions / distributions
+    val updatedEpochMs: Long
+)
+
+/**
+ * LWW-Register CRDT row for single-value telemetry and road/comms posture per hub.
+ */
+@Entity(
+    tableName = "hub_status_registers",
+    primaryKeys = ["hubSite", "statusKey"]
+)
+data class HubStatusRegisterEntity(
+    val hubSite: String,
+    val statusKey: String,        // e.g., "STARLINK_LINK", "HWY130_STATUS", "GENERATOR_FUEL_PCT"
+    val value: String,
+    val timestampMs: Long,
+    val actorId: String           // Deterministic tie-breaker when timestamps match
+)
+
+data class HubResourceSummary(
+    val hubSite: String,
+    val resourceKey: String,
+    val netQuantity: Long,
+    val lastUpdatedMs: Long
+)
+
+@Dao
+interface OutboxDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(packet: OutboxPacketEntity)
+
+    suspend fun upsertPending(uuid: ByteArray, proto: ByteArray, priority: Int = 1) {
+        insertIfAbsent(
+            OutboxPacketEntity(
+                packetUuid = uuid,
+                serializedProto = proto,
+                priority = priority,
+                createdEpochSec = System.currentTimeMillis() / 1000L
+            )
+        )
+    }
+
+    @Query("SELECT * FROM outbox_packets WHERE transmitted = 0 ORDER BY priority DESC, createdEpochSec ASC")
+    suspend fun getPendingOrderedByPriority(): List<OutboxPacketEntity>
+
+    @Query("UPDATE outbox_packets SET transmitted = 1, sentViaTier = :tier WHERE packetUuid = :uuid")
+    suspend fun markTransmitted(uuid: ByteArray, tier: String)
+}
+
+@Dao
+interface CrdtLedgerDao {
+    @Query("SELECT * FROM hub_resource_counters WHERE hubSite = :hubSite AND resourceKey = :resourceKey AND actorId = :actorId")
+    suspend fun getCounterSlot(hubSite: String, resourceKey: String, actorId: String): HubResourceCounterEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCounterSlot(entity: HubResourceCounterEntity)
+
+    @Query(
+        """
+        SELECT hubSite, resourceKey,
+               SUM(positiveTotal) - SUM(negativeTotal) AS netQuantity,
+               MAX(updatedEpochMs) AS lastUpdatedMs
+        FROM hub_resource_counters
+        GROUP BY hubSite, resourceKey
+        """
+    )
+    fun observeAllHubInventories(): Flow<List<HubResourceSummary>>
+
+    @Query("SELECT * FROM hub_resource_counters WHERE updatedEpochMs > :sinceEpochMs")
+    suspend fun getCounterDeltasSince(sinceEpochMs: Long): List<HubResourceCounterEntity>
+
+    @Query("SELECT * FROM hub_status_registers WHERE hubSite = :hubSite AND statusKey = :statusKey")
+    suspend fun getRegister(hubSite: String, statusKey: String): HubStatusRegisterEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRegister(entity: HubStatusRegisterEntity)
+
+    @Query("SELECT * FROM hub_status_registers WHERE timestampMs > :sinceEpochMs")
+    suspend fun getRegisterDeltasSince(sinceEpochMs: Long): List<HubStatusRegisterEntity>
+}
+
+```
+
+---
+
+### 3. CRDT Conflict-Resolution & Sync Engine (`HubInventoryCrdtEngine.kt`)
+
+```kotlin
+package org.puna.groundops.data.crdt
+
+import androidx.room.withTransaction
+import org.puna.groundops.data.db.CrdtLedgerDao
+import org.puna.groundops.data.db.GroundOpsDatabase
+import org.puna.groundops.data.db.HubResourceCounterEntity
+import org.puna.groundops.data.db.HubStatusRegisterEntity
+import org.puna.groundops.proto.HubSite
+
+enum class ResourceKey(val key: String) {
+    WATER_GALLONS("WATER_GAL"),             // e.g., Ainaloa 30,000-gal community tank
+    SOLAR_BATTERY_WH("BATTERY_WH"),         // Off-grid LiFePO4 / wind bank reserve
+    ALICE_FOOD_KITS("ALICE_FOOD_KITS"),     // 14-day family food & hygiene packs
+    MEDICAL_TRAUMA_KITS("MED_KITS"),
+    SHELTER_HEADCOUNT("SHELTER_OCCUPANTS")
+}
+
+class HubInventoryCrdtEngine(
+    private val db: GroundOpsDatabase,
+    private val dao: CrdtLedgerDao,
+    private val localActorId: String
+) {
+    /**
+     * Records a local restock (+delta) or distribution/usage (-delta) offline.
+     * Mutates only this device's actor slot to guarantee zero write-conflicts.
+     */
+    suspend fun recordDelta(
+        site: HubSite,
+        resource: ResourceKey,
+        delta: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ): HubResourceCounterEntity = db.withTransaction {
+        val current = dao.getCounterSlot(site.name, resource.key, localActorId)
+            ?: HubResourceCounterEntity(
+                hubSite = site.name,
+                resourceKey = resource.key,
+                actorId = localActorId,
+                positiveTotal = 0L,
+                negativeTotal = 0L,
+                updatedEpochMs = nowMs
+            )
+
+        val updated = if (delta >= 0L) {
+            current.copy(positiveTotal = current.positiveTotal + delta, updatedEpochMs = nowMs)
+        } else {
+            current.copy(negativeTotal = current.negativeTotal + (-delta), updatedEpochMs = nowMs)
+        }
+
+        dao.upsertCounterSlot(updated)
+        updated
+    }
+
+    /**
+     * Merges incoming PN-Counter slots from a peer over Wi-Fi Direct, Local Edge Hub,
+     * or 915 MHz LoRa. Uses element-wise max on P and N so out-of-order or duplicate
+     * packets converge identically across all four Puna/Kaʻū sites.
+     */
+    suspend fun mergeRemoteCounters(remoteSlots: List<HubResourceCounterEntity>): Int =
+        db.withTransaction {
+            var changedCount = 0
+            for (remote in remoteSlots) {
+                val local = dao.getCounterSlot(remote.hubSite, remote.resourceKey, remote.actorId)
+                if (local == null) {
+                    dao.upsertCounterSlot(remote)
+                    changedCount++
+                } else {
+                    val mergedP = maxOf(local.positiveTotal, remote.positiveTotal)
+                    val mergedN = maxOf(local.negativeTotal, remote.negativeTotal)
+                    if (mergedP != local.positiveTotal || mergedN != local.negativeTotal) {
+                        dao.upsertCounterSlot(
+                            local.copy(
+                                positiveTotal = mergedP,
+                                negativeTotal = mergedN,
+                                updatedEpochMs = maxOf(local.updatedEpochMs, remote.updatedEpochMs)
+                            )
+                        )
+                        changedCount++
+                    }
+                }
+            }
+            changedCount
+        }
+
+    /**
+     * Merges scalar hub telemetry (Starlink state, Hwy 130 blockage, fuel %) using LWW semantics
+     * with lexicographical actorId tie-breaking to eliminate clock-tie divergence.
+     */
+    suspend fun mergeRemoteRegisters(remoteRegisters: List<HubStatusRegisterEntity>): Int =
+        db.withTransaction {
+            var changedCount = 0
+            for (remote in remoteRegisters) {
+                val local = dao.getRegister(remote.hubSite, remote.statusKey)
+                val remoteWins = when {
+                    local == null -> true
+                    remote.timestampMs > local.timestampMs -> true
+                    remote.timestampMs == local.timestampMs -> remote.actorId > local.actorId
+                    else -> false
+                }
+                if (remoteWins) {
+                    dao.upsertRegister(remote)
+                    changedCount++
+                }
+            }
+            changedCount
+        }
+}
+
+```
+
+### 4. End-to-End Field Sync Flow Across Partitioned Hubs
+
+1. **Orchidland 40th Ave FOB (Grid-Down / `BLACK`):** Lead issues 15 ALICE food kits (`recordDelta(ORCHIDLAND_40TH_FOB, ALICE_FOOD_KITS, -15)`). Room writes to SQLCipher; `TransportManager` broadcasts a compact LoRa delta packet over the USB-connected Heltec T114.
+2. **Kaʻū Mobile Relay (No LoRa Direct Path):** Passing responder exchanges encrypted SQLCipher deltas with Orchidland via Tier 4 Wi-Fi Direct (`NearbyStoreForwardTransport`) and carries them north.
+3. **Upper Ainaloa Central Hub (Starlink Online):** Responder enters hub Wi-Fi bubble; Tier 1 `LocalEdgeHttpTransport` pushes the delta batch to the local 12V edge server, where `mergeRemoteCounters` reconciles totals without overwriting concurrent water draws at Ainaloa's 30,000-gallon tank.
+
+Would you like to build the **Jetpack Compose OLED Tactical HUD** (`#000000` black + `#00FF41` neon green screens for the Offline Map, Anonymous Bystander intake, and Biometric-Gated Stay-Behind Command view) or the **local 12V edge-server FastAPI sync endpoint** that receives and exports these packets to GeoJSON/CSV next?

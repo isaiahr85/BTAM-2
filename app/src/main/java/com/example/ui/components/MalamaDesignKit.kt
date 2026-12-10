@@ -132,7 +132,7 @@ fun MalamaEmblemBadge(
   ) {
     AsyncImage(
       model = R.drawable.veriscope_malama_emblem,
-      contentDescription = "VeriScope Mālama Hawaiʻi Community Roundtable Emblem",
+      contentDescription = "AlohaIsaiah (AI) Mālama Hawaiʻi Community Planet Emblem",
       contentScale = ContentScale.Crop,
       modifier = Modifier
         .fillMaxSize()
@@ -144,8 +144,8 @@ fun MalamaEmblemBadge(
 @Composable
 fun MalamaBrandHeader(
   modifier: Modifier = Modifier,
-  title: String = "VERISCOPE",
-  subtitle: String = "Mālama Hawaiʻi Island · Safety & Prevention Network",
+  title: String = "ALOHAISAIAH (AI)",
+  subtitle: String = "Mālama Hawaiʻi Island · Planetary Mission Control",
 ) {
   Row(
     modifier = modifier.fillMaxWidth(),

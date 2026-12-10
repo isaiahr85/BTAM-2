@@ -430,7 +430,7 @@ fun StartupDisclosureScreen(
               }
             }
             Text(
-              text = "Every external API, public feed, cloud service, and inbound/outbound webhook integrated in VeriScope—with exact names, IDs, endpoints, and purposes.",
+              text = "Every external API, public feed, cloud service, and inbound/outbound webhook integrated in AlohaIsaiah (AI)—with exact names, IDs, endpoints, and purposes.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

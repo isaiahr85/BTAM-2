@@ -27,28 +27,55 @@ import com.example.bystander.EphemeralPreviewZeroCollectionTransport
 import com.example.bystander.HttpZeroCollectionTransport
 import com.example.bystander.ZeroCollectionBystanderPayload
 import org.json.JSONObject
+import com.example.data.MapPreferencesStore
 import com.example.data.OrchidlandDicmData
 import com.example.data.ThreatRepository
+import com.example.groundops.coop.CoopState
+import com.example.groundops.coop.OpsPosture
+import com.example.groundops.data.GroundOpsDatabase
+import com.example.groundops.data.HazardLogEntity
+import com.example.groundops.data.HubInventoryCrdtEngine
+import com.example.groundops.data.HubResourceCounterEntity
+import com.example.groundops.data.HubResourceSummary
+import com.example.groundops.data.HubStatusRegisterEntity
+import com.example.groundops.data.ResourceKey
+import com.example.groundops.export.GroundOpsDataExporter
+import com.example.groundops.hud.GroundOpsCommandHubPanel
+import com.example.groundops.hud.TacticalCoopStatusBar
+import com.example.groundops.proto.HazardType
+import com.example.groundops.proto.HubSite
+import com.example.groundops.transport.TransportSnapshot
+import com.example.watch.AiSocialScraperEngine
 import com.example.model.AdsbTrack
+import com.example.model.BigIslandDistrict
 import com.example.model.CaseDossierRecord
 import com.example.model.CaseStatus
+import com.example.model.DopplerRadarProduct
 import com.example.model.EmblemSitemapSpoke
 import com.example.model.EmblemWheelMode
 import com.example.model.GeospatialLayerType
 import com.example.model.IslandRole
+import com.example.model.MapSplitMode
 import com.example.model.MitigationStatus
 import com.example.model.OperationalMapSnapshot
+import com.example.model.OperationalQuadPane
+import com.example.model.PlanetaryOrbitalMode
 import com.example.model.ThreatRecord
 import com.example.model.ThreatSector
 import com.example.model.UserWaypoint
+import com.example.model.WeatherAutomationRuleId
+import com.example.model.WeatherForecastLayer
 import com.example.network.FacebookConnectorParser
 import com.example.network.HawaiiAirspaceRepository
 import com.example.network.HawaiiDopplerUrlBuilder
 import com.example.network.NasaGibsUrlBuilder
 import com.example.network.NasaSatFeedRepository
+import com.example.network.NoaaGoesSatelliteUrlBuilder
+import com.example.network.NwsHawaiiAlertsRepository
 import com.example.network.OpenSkyAdsbRepository
 import com.example.network.PtaAdvisoryParser
 import com.example.network.SampleNarrativeAiRepository
+import com.example.network.SatelliteImageryLayer
 import com.example.network.TelegramConnectorParser
 import com.example.security.EncryptedGeoVault
 import com.example.security.LocalSecretVault
@@ -68,16 +95,20 @@ import com.example.ui.SecretVaultUiState
 import com.example.ui.ThreatDashboardViewModel
 import com.example.ui.ThreatUiState
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.CommandDashboardScreen
 import com.example.ui.screens.FullScreenGeospatialViewer
 import com.example.ui.screens.ImmersiveRoundtableDashboard
 import com.example.ui.screens.IntelHubScreen
+import com.example.ui.screens.SatFeedScreen
 import com.example.ui.screens.SecretManagerScreen
 import com.example.ui.screens.StartupDisclosureScreen
+import com.example.ui.theme.ThemePosture
 import com.example.ui.theme.VeriScopeTheme
 import com.example.ui.theme.contrastContentColor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -139,7 +170,8 @@ class ExampleRobolectricTest {
   @Test
   fun `app metadata and firestore database id are configured`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    assertEquals("VeriScope", context.getString(R.string.app_name))
+    assertEquals("AlohaIsaiah", context.getString(R.string.app_name))
+    assertEquals("AI", context.getString(R.string.app_short_name))
     assertTrue(context.getString(R.string.firestore_database_id).isNotBlank())
   }
 
@@ -406,13 +438,13 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `btam section x dashboard renders and triggers phase 6 reassessment`() {
-    var reassessedClicked = false
+  fun `multi agency watch ops dashboard renders and triggers live scrape and gemini watch briefing`() {
+    var scrapeClicked = false
     var briefingRequested = false
     composeTestRule.setContent {
       VeriScopeTheme {
         CommandDashboardScreen(
-          forensicState = ForensicUiState(commandSubTab = CommandSubTab.BTAM),
+          forensicState = ForensicUiState(commandSubTab = CommandSubTab.WATCH_OPS),
           threatsState = ThreatUiState.Success(emptyList()),
           selectedSector = ThreatSector.PORTS,
           isSaving = false,
@@ -429,17 +461,17 @@ class ExampleRobolectricTest {
           onRefreshTfrs = {},
           onRefreshAdsb = {},
           onSpeakBriefing = { _, _ -> },
-          onRunBtamBriefing = { briefingRequested = true },
-          onLogBtamReassessment = { reassessedClicked = true },
+          onScrapeLiveSocialFeeds = { scrapeClicked = true },
+          onRunWatchBriefing = { briefingRequested = true },
         )
       }
     }
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("btam_dashboard_panel").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("btam_run_gemini_briefing_button").performClick()
-    composeTestRule.onNodeWithTag("btam_phase6_reassess_button").performClick()
+    composeTestRule.onNodeWithTag("watch_ops_dashboard_panel").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("watch_scrape_live_button").performClick()
+    composeTestRule.onNodeWithTag("watch_run_gemini_briefing_button").performClick()
+    assertTrue(scrapeClicked)
     assertTrue(briefingRequested)
-    assertTrue(reassessedClicked)
   }
 
   @Test
@@ -503,10 +535,10 @@ class ExampleRobolectricTest {
     }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("malama_overview_panel").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("overview_tile_btam")
+    composeTestRule.onNodeWithTag("overview_tile_watch_ops")
       .performScrollTo()
       .performClick()
-    assertEquals(CommandSubTab.BTAM, selectedTab)
+    assertEquals(CommandSubTab.WATCH_OPS, selectedTab)
     composeTestRule.onNodeWithTag("overview_tile_care_circles")
       .performScrollTo()
       .performClick()
@@ -565,9 +597,9 @@ class ExampleRobolectricTest {
     }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("auth_emblem_wheel").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("wheel_role_btam_prevention_lead").performClick()
+    composeTestRule.onNodeWithTag("wheel_role_watch_commander").performClick()
     composeTestRule.waitForIdle()
-    assertEquals(IslandRole.BTAM_PREVENTION_LEAD, chosenRole)
+    assertEquals(IslandRole.WATCH_COMMANDER, chosenRole)
   }
 
   @Test
@@ -709,25 +741,25 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `btam dashboard renders anonymous bystander intake queue and promotes report`() {
+  fun `watch ops dashboard renders anonymous bystander intake queue and promotes report`() {
     val hash = "a".repeat(64)
     val queueItem = BystanderQueueItem(
       payload = ZeroCollectionBystanderPayload(
         receiptHashSha256 = hash,
         coarseSubmittedEpochMs = 1_765_200_000_000L,
-        concernCategory = BystanderConcernCategory.HARASSMENT_OR_STALKING,
+        concernCategory = BystanderConcernCategory.SUSPICIOUS_RECONNAISSANCE,
         isEmergencyImminent = false,
-        incidentDescription = "Repeated unwanted following observed near Puna shuttle stop.",
-        voluntarilyMentionedLocation = "Puna Shuttle Stop",
+        incidentDescription = "Repeated suspicious probing observed near Puna substation gate.",
+        voluntarilyMentionedLocation = "Puna Substation Gate",
       ),
-      triageStatus = BystanderTriageStatus.PENDING_BTAM_TRIAGE,
+      triageStatus = BystanderTriageStatus.PENDING_WATCH_TRIAGE,
     )
     var promotedHash: String? = null
 
     composeTestRule.setContent {
       VeriScopeTheme {
         CommandDashboardScreen(
-          forensicState = ForensicUiState(commandSubTab = CommandSubTab.BTAM),
+          forensicState = ForensicUiState(commandSubTab = CommandSubTab.WATCH_OPS),
           threatsState = ThreatUiState.Success(emptyList()),
           selectedSector = ThreatSector.PORTS,
           isSaving = false,
@@ -750,8 +782,9 @@ class ExampleRobolectricTest {
       }
     }
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("btam_dashboard_panel").performScrollToIndex(3)
-    composeTestRule.onNodeWithTag("btam_promote_bystander_${hash.take(8)}")
+    composeTestRule.onNodeWithTag("watch_ops_dashboard_panel")
+      .performScrollToNode(hasTestTag("watch_bystander_queue_card"))
+    composeTestRule.onNodeWithTag("watch_promote_bystander_${hash.take(8)}")
       .performClick()
     assertEquals(hash, promotedHash)
   }
@@ -1106,5 +1139,501 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("intel_secret_manager_card").assertIsDisplayed()
     composeTestRule.onNodeWithTag("intel_open_secret_manager_button").performClick()
     assertTrue(vaultOpened)
+  }
+
+  @Test
+  fun `sat feed screen switches nasa gibs layers, resets date to latest, and switches noaa goes-18 bands`() {
+    var selectedLayer = SatelliteImageryLayer.VIIRS_SNPP
+    var selectedBand = NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.GEOCOLOR
+    var latestResetClicked = false
+    var mapOpened = false
+
+    composeTestRule.setContent {
+      VeriScopeTheme {
+        SatFeedScreen(
+          forensicState = ForensicUiState(
+            selectedSatelliteLayer = selectedLayer,
+            selectedGoesBand = selectedBand,
+          ),
+          onSelectPreset = {},
+          onUpdateDate = {},
+          onRefreshEonet = {},
+          onPromoteEonetToCase = { _, _, _, _ -> },
+          onSelectSatelliteLayer = { selectedLayer = it },
+          onSelectGoesBand = { selectedBand = it },
+          onResetDateToLatest = { latestResetClicked = true },
+          onOpenFullScreenMap = { mapOpened = true },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("sat_feed_nasa_gibs_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("sat_feed_layer_blue_marble").performClick()
+    assertEquals(SatelliteImageryLayer.BLUE_MARBLE, selectedLayer)
+
+    composeTestRule.onNodeWithTag("sat_feed_latest_date_button").performClick()
+    assertTrue(latestResetClicked)
+
+    composeTestRule.onNodeWithTag("sat_feed_open_map_button").performClick()
+    assertTrue(mapOpened)
+
+    composeTestRule.onNodeWithTag("sat_feed_screen")
+      .performScrollToNode(hasTestTag("sat_feed_noaa_goes_card"))
+    composeTestRule.onNodeWithTag("sat_feed_noaa_goes_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("sat_feed_goes_band_ir13").performClick()
+    assertEquals(NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.INFRARED_13, selectedBand)
+  }
+
+  @Test
+  fun `alohaisaiah planetary dashboard reveals contextual glass card on satellite tap and switches orbital modes`() {
+    var vaultOpened = false
+    var activeMode by mutableStateOf(PlanetaryOrbitalMode.APP_MODULES)
+
+    composeTestRule.setContent {
+      VeriScopeTheme(themePosture = ThemePosture.VOLCANIC_DARK) {
+        ImmersiveRoundtableDashboard(
+          isFullScreen = false,
+          onToggleFullScreen = {},
+          onNavigateToCommandTab = {},
+          onOpenFullScreenMap = {},
+          initialAmbientMotionEnabled = false,
+          orbitalMode = activeMode,
+          onChangeOrbitalMode = { activeMode = it },
+          reducedMotionEnabled = true,
+          activeThreatCount = 3,
+          adsbTrackCount = 12,
+          secretCount = 2,
+          onOpenSecretManager = { vaultOpened = true },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Context card stays hidden until a satellite orb is selected (no floating text clutter)
+    composeTestRule.onNodeWithTag("roundtable_center_emblem").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("planetary_context_card").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("telemetry_pill_vault").assertIsDisplayed()
+
+    // Select Secret Vault satellite orb -> context-aware glassmorphic card appears & launches vault
+    composeTestRule.onNodeWithTag("roundtable_node_mod_secret_vault").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("planetary_context_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("focused_node_open_module_button").performClick()
+    assertTrue(vaultOpened)
+
+    // Dismissing context card retracts it cleanly
+    composeTestRule.onNodeWithTag("planetary_context_close_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("planetary_context_card").assertDoesNotExist()
+
+    // Switch orbital mode from App Modules -> Community Network
+    composeTestRule.onNodeWithTag("orbital_mode_community_chip").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(PlanetaryOrbitalMode.COMMUNITY_NETWORK, activeMode)
+    composeTestRule.onNodeWithTag("roundtable_layer_chip_participants").assertIsDisplayed()
+  }
+
+  @Test
+  fun `map preferences store persists startup disclosure acceptance and planetary dashboard settings`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val store = MapPreferencesStore(context)
+
+    store.saveStartupDisclosureAccepted(true)
+    store.saveThemePosture(ThemePosture.VOLCANIC_DARK)
+    store.saveDashboardPreferences(
+      orbitalMode = PlanetaryOrbitalMode.COMMUNITY_NETWORK,
+      ambientOrbitEnabled = false,
+      reducedMotionEnabled = true,
+      lastFocusedSatelliteId = "init_coastal_watch",
+    )
+
+    val loaded = store.settingsFlow.first()
+    assertTrue(loaded.startupDisclosureAccepted)
+    assertEquals(ThemePosture.VOLCANIC_DARK, loaded.themePosture)
+    assertEquals(PlanetaryOrbitalMode.COMMUNITY_NETWORK, loaded.orbitalMode)
+    assertFalse(loaded.ambientOrbitEnabled)
+    assertTrue(loaded.reducedMotionEnabled)
+    assertEquals("init_coastal_watch", loaded.lastFocusedSatelliteId)
+  }
+
+  @Test
+  fun `fullscreen map big island ops rail switches districts, toggles 4-domain quad command view, and opens attribution health`() {
+    var selectedDistrict = BigIslandDistrict.BIG_ISLAND_ALL
+    var splitMode by mutableStateOf(MapSplitMode.SINGLE)
+    var expandedPane: OperationalQuadPane? = null
+    var opsModeActivated = false
+
+    composeTestRule.setContent {
+      VeriScopeTheme {
+        FullScreenGeospatialViewer(
+          uiState = ForensicUiState(
+            isFullScreenMap = true,
+            selectedDistrict = selectedDistrict,
+            splitMode = splitMode,
+          ),
+          onExitFullScreen = {},
+          onInteraction = {},
+          onViewportChanged = { _, _, _, _ -> },
+          onResetCenter = {},
+          onSelectVisualMode = {},
+          onSelectSplitMode = { splitMode = it },
+          onSelectAltitudeBand = {},
+          onSelectTemporalWindow = {},
+          onToggleLayer = {},
+          onToggleLegend = {},
+          onAddWaypoint = { _, _, _ -> },
+          onToggleGpsTracking = {},
+          onSelectDistrict = { selectedDistrict = it },
+          onActivateHawaiiOpsMode = { opsModeActivated = true },
+          onToggleQuadCommand = {
+            splitMode = if (splitMode == MapSplitMode.QUAD_TACTICAL) MapSplitMode.SINGLE else MapSplitMode.QUAD_TACTICAL
+          },
+          onExpandQuadPane = { pane ->
+            expandedPane = pane
+            splitMode = MapSplitMode.SINGLE
+          },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // District rail + Hawaii Island Operations preset
+    composeTestRule.onNodeWithTag("big_island_operations_rail").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("map_hawaii_ops_preset_button").performClick()
+    assertTrue(opsModeActivated)
+    composeTestRule.onNodeWithTag("district_chip_hilo").performScrollTo().performClick()
+    assertEquals(BigIslandDistrict.HILO, selectedDistrict)
+
+    // One-tap Quad Operational Command View renders all 4 domain panes (Transport, Aviation, Satellite, Weather)
+    composeTestRule.onNodeWithTag("map_quad_command_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("quad_command_grid").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_pane_transportation").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_pane_aviation").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_pane_satellite").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_pane_weather").assertIsDisplayed()
+
+    // Expand Weather pane returns to Single Map
+    composeTestRule.onNodeWithTag("quad_expand_weather").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(OperationalQuadPane.WEATHER_LR, expandedPane)
+    assertEquals(MapSplitMode.SINGLE, splitMode)
+
+    // Live Source Attribution Ticker opens full Source Attribution & Feed Health Inspector
+    composeTestRule.onNodeWithTag("map_source_attribution_ticker").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("source_attribution_health_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("attribution_card_hdot_transportation").assertIsDisplayed()
+  }
+
+  @Test
+  fun `fullscreen map multi-agency ops deck triggers weather rule drill and displays goakamai camera popup and wall`() {
+    var triggeredRule: WeatherAutomationRuleId? = null
+    var selectedCameraId by mutableStateOf<String?>("goakamai-hilo-east")
+
+    composeTestRule.setContent {
+      VeriScopeTheme {
+        FullScreenGeospatialViewer(
+          uiState = ForensicUiState(
+            isFullScreenMap = true,
+            selectedCameraId = selectedCameraId,
+          ),
+          onExitFullScreen = {},
+          onInteraction = {},
+          onViewportChanged = { _, _, _, _ -> },
+          onResetCenter = {},
+          onSelectVisualMode = {},
+          onSelectSplitMode = {},
+          onSelectAltitudeBand = {},
+          onSelectTemporalWindow = {},
+          onToggleLayer = {},
+          onToggleLegend = {},
+          onAddWaypoint = { _, _, _ -> },
+          onToggleGpsTracking = {},
+          onSelectCamera = { selectedCameraId = it },
+          onTriggerRuleDrill = { triggeredRule = it },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Selected GoAkamai camera popup renders live feed card and jumps to Camera Wall
+    composeTestRule.onNodeWithTag("goakamai_camera_popup_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("camera_popup_jump_panel_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("goakamai_camera_wall_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("camera_wall_item_goakamai-puna-hwy130")
+      .performScrollTo()
+      .performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("goakamai-puna-hwy130", selectedCameraId)
+    composeTestRule.onNodeWithTag("camera_popup_close_button").performClick()
+    composeTestRule.waitForIdle()
+
+    // Open Multi-Agency Ops Deck -> switch to Webhooks tab -> trigger Rule #1 Flood Warning Drill
+    composeTestRule.onNodeWithTag("map_multi_agency_ops_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("multi_agency_ops_deck_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("ops_deck_tab_1").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("weather_rule_drill_flood_warning_rule")
+      .performScrollTo()
+      .performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(WeatherAutomationRuleId.FLOOD_WARNING_RULE, triggeredRule)
+  }
+
+  @Test
+  fun `sat feed screen exposes 7 band noaa goes fire detection and smart doppler forecast selectors`() {
+    var selectedBand = NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.GEOCOLOR
+    var selectedDoppler = DopplerRadarProduct.REFLECTIVITY
+    var selectedForecast = WeatherForecastLayer.NONE
+
+    composeTestRule.setContent {
+      VeriScopeTheme {
+        SatFeedScreen(
+          forensicState = ForensicUiState(
+            selectedGoesBand = selectedBand,
+            selectedDopplerProduct = selectedDoppler,
+            selectedForecastLayer = selectedForecast,
+          ),
+          onSelectPreset = {},
+          onUpdateDate = {},
+          onRefreshEonet = {},
+          onPromoteEonetToCase = { _, _, _, _ -> },
+          onSelectGoesBand = { selectedBand = it },
+          onSelectDopplerProduct = { selectedDoppler = it },
+          onSelectForecastLayer = { selectedForecast = it },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("sat_feed_screen")
+      .performScrollToNode(hasTestTag("sat_feed_noaa_goes_card"))
+    composeTestRule.onNodeWithTag("sat_feed_goes_band_fire_temp").performScrollTo().performClick()
+    assertEquals(NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.FIRE_DETECTION, selectedBand)
+
+    composeTestRule.onNodeWithTag("sat_feed_screen")
+      .performScrollToNode(hasTestTag("sat_feed_forecast_doppler_card"))
+    composeTestRule.onNodeWithTag("sat_feed_doppler_rain_rate").performScrollTo().performClick()
+    assertEquals(DopplerRadarProduct.RAINFALL_RATES, selectedDoppler)
+    composeTestRule.onNodeWithTag("sat_feed_forecast_surf").performScrollTo().performClick()
+    assertEquals(WeatherForecastLayer.SURF, selectedForecast)
+  }
+
+  @Test
+  fun `nws hawaii alerts geojson parser extracts explicit polygons and synthesizes ugc zone fallback`() {
+    val sampleNwsJson = """
+      {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "properties": {
+              "id": "nws-test-flood-1",
+              "event": "Flash Flood Warning",
+              "severity": "Severe",
+              "certainty": "Observed",
+              "headline": "Flash Flood Warning for Hilo and Puna",
+              "areaDesc": "South Hilo; Puna",
+              "geocode": { "UGC": ["HIZ025"] },
+              "sent": "2026-12-10T10:15:00-10:00",
+              "expires": "2026-12-10T13:15:00-10:00"
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [[[-155.12, 19.73], [-154.92, 19.70], [-154.90, 19.48], [-155.12, 19.50], [-155.12, 19.73]]]
+            }
+          },
+          {
+            "properties": {
+              "id": "nws-test-wind-2",
+              "event": "High Wind Warning",
+              "severity": "Severe",
+              "certainty": "Likely",
+              "headline": "High Wind Warning for Kohala and Waimea",
+              "areaDesc": "Kohala; Waimea",
+              "geocode": { "UGC": ["HIZ026"] }
+            },
+            "geometry": null
+          }
+        ]
+      }
+    """.trimIndent()
+    val parsed = NwsHawaiiAlertsRepository.parseNwsGeoJson(sampleNwsJson)
+    assertEquals(2, parsed.size)
+    assertEquals(5, parsed[0].polygon.size)
+    assertTrue(parsed[1].polygon.size >= 4)
+  }
+
+  @Test
+  fun `groundops room crdt merges multi actor pn counters and lww registers commutatively and builds rfc7946 geojson`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = GroundOpsDatabase.createInMemoryForTest(context)
+    try {
+      val engine = HubInventoryCrdtEngine(db, db.crdtLedgerDao(), localActorId = "FOB-ORCHID-A")
+      engine.seedBaselineIfEmpty(nowMs = 1_000L)
+
+      // Local operator distributes 200 gal water (-200) and restocks 50 gal (+50)
+      engine.recordDelta(HubSite.ORCHIDLAND_40TH_FOB, ResourceKey.WATER_GALLONS, -200L, nowMs = 2_000L)
+      engine.recordDelta(HubSite.ORCHIDLAND_40TH_FOB, ResourceKey.WATER_GALLONS, 50L, nowMs = 2_500L)
+
+      // Remote peer device merges its own independent actor slot (+500, -100) without conflict
+      val remoteSlot = HubResourceCounterEntity(
+        hubSite = HubSite.ORCHIDLAND_40TH_FOB.name,
+        resourceKey = ResourceKey.WATER_GALLONS.key,
+        actorId = "FOB-AINALOA-B",
+        positiveTotal = 500L,
+        negativeTotal = 100L,
+        updatedEpochMs = 3_000L,
+      )
+      val changed1 = engine.mergeRemoteCounters(listOf(remoteSlot))
+      val changed2 = engine.mergeRemoteCounters(listOf(remoteSlot)) // idempotent re-merge
+      assertEquals(1, changed1)
+      assertEquals(0, changed2)
+
+      val summaries = db.crdtLedgerDao().observeAllHubInventories().first()
+      val orchidWater = summaries.first {
+        it.hubSite == HubSite.ORCHIDLAND_40TH_FOB.name && it.resourceKey == ResourceKey.WATER_GALLONS.key
+      }
+      // Baseline 12,500 + (50 - 200) + (500 - 100) = 12,750
+      assertEquals(12_750L, orchidWater.netQuantity)
+
+      // LWW-Register tie-breaking: same timestamp chooses lexicographically higher actorId
+      engine.mergeRemoteRegisters(
+        listOf(
+          HubStatusRegisterEntity("ORCHIDLAND_40TH_FOB", "HWY130_STATUS", "BLOCKED_TREE", 5_000L, "ACTOR-A"),
+          HubStatusRegisterEntity("ORCHIDLAND_40TH_FOB", "HWY130_STATUS", "PASSABLE_1LANE", 5_000L, "ACTOR-Z"),
+        ),
+      )
+      val reg = db.crdtLedgerDao().getRegister("ORCHIDLAND_40TH_FOB", "HWY130_STATUS")
+      assertEquals("PASSABLE_1LANE", reg?.value)
+
+      // RFC 7946 GeoJSON export omits sender_callsign for anonymous bystander rows
+      val geoJson = GroundOpsDataExporter.buildHazardsGeoJson(
+        listOf(
+          HazardLogEntity(
+            packetUuidHex = "deadbeef",
+            createdEpochSec = 1_765_200_000L,
+            roleMode = "ROLE_ANONYMOUS_BYSTANDER",
+            hazardType = "HAZARD_HWY130_BLOCKED",
+            latE5 = 1_955_000,
+            lonE5 = -15_501_000,
+            severity = 4,
+            rssiDbm = -95,
+            shortNote = "Road blocked at Keaau bypass",
+            senderCallsign = "MUST_NOT_APPEAR",
+          ),
+        ),
+      )
+      val fc = JSONObject(geoJson)
+      assertEquals("FeatureCollection", fc.getString("type"))
+      val props = fc.getJSONArray("features").getJSONObject(0).getJSONObject("properties")
+      assertTrue(props.isNull("sender_callsign"))
+
+      // Mastodon public JSON parser extracts #hawaii watch items
+      val mastodonJson = """
+        [
+          {
+            "id": "119988",
+            "content": "<p>Power outage and downed fiber line near Pahoa on Hwy 130 #hawaii</p>",
+            "account": { "acct": "puna_observer" }
+          }
+        ]
+      """.trimIndent()
+      val scraped = AiSocialScraperEngine.parseMastodonPublicJson(mastodonJson)
+      assertEquals(1, scraped.size)
+      assertEquals("Mastodon Public", scraped.first().sourcePlatform)
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun `groundops oled tactical hud unlocks with drill pin, updates crdt ledger, and submits lora bystander hazard`() {
+    var unlocked by mutableStateOf(false)
+    var recordedDelta: Triple<HubSite, ResourceKey, Long>? = null
+    var submittedHazard: Triple<HazardType, Int, String>? = null
+    var statusBarClicked = false
+
+    val sampleSummaries = listOf(
+      HubResourceSummary(
+        hubSite = HubSite.ORCHIDLAND_40TH_FOB.name,
+        resourceKey = ResourceKey.WATER_GALLONS.key,
+        netQuantity = 12_500L,
+        lastUpdatedMs = 1_765_200_000_000L,
+      ),
+    )
+
+    composeTestRule.setContent {
+      VeriScopeTheme(themePosture = ThemePosture.OLED_TACTICAL, forceOledTactical = true) {
+        androidx.compose.foundation.layout.Column {
+          TacticalCoopStatusBar(
+            coopState = CoopState(posture = OpsPosture.RED),
+            transportSnapshot = TransportSnapshot(loRaConnected = true),
+            pendingOutboxCount = 2,
+            onClick = { statusBarClicked = true },
+          )
+          GroundOpsCommandHubPanel(
+            coopState = CoopState(posture = OpsPosture.RED, activeFobSite = HubSite.ORCHIDLAND_40TH_FOB),
+            transportSnapshot = TransportSnapshot(loRaConnected = true),
+            pendingOutboxCount = 2,
+            hubInventories = sampleSummaries,
+            hubRegisters = emptyList(),
+            isCommandUnlocked = unlocked,
+            lastEdgeSync = null,
+            lastExport = null,
+            onCommandUnlocked = { unlocked = true },
+            onLockCommand = { unlocked = false },
+            onSubmitLoraBystanderHazard = { type, sev, note -> submittedHazard = Triple(type, sev, note) },
+            onRecordInventoryDelta = { site, key, delta -> recordedDelta = Triple(site, key, delta) },
+            onSelectFobSite = {},
+            onTriggerSos = {},
+            onEscalatePosture = { _, _ -> },
+            onVerifiedStandDownToGreen = {},
+            onFlushOutbox = {},
+            onSyncEdgeHub = {},
+            onExportGeoJson = {},
+            onExportCsv = {},
+            onOpenSecretVault = {},
+          )
+        }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Status bar displays & clicks
+    composeTestRule.onNodeWithTag("tactical_coop_status_bar").assertIsDisplayed().performClick()
+    assertTrue(statusBarClicked)
+
+    // Locked by default -> unlock via PIN fallback dialog ("0130")
+    composeTestRule.onNodeWithTag("groundops_biometric_lock_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("groundops_pin_fallback_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("groundops_pin_input").performTextInput("0130")
+    composeTestRule.onNodeWithTag("groundops_pin_confirm_button").performClick()
+    composeTestRule.waitForIdle()
+    assertTrue(unlocked)
+
+    // Unlocked Stay-Behind C2 screen allows CRDT +50 gal inventory increment
+    composeTestRule.onNodeWithTag("stay_behind_command_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("stay_behind_command_screen")
+      .performScrollToNode(hasTestTag("crdt_plus_water_gal"))
+    composeTestRule.onNodeWithTag("crdt_plus_water_gal").performClick()
+    assertEquals(Triple(HubSite.ORCHIDLAND_40TH_FOB, ResourceKey.WATER_GALLONS, 50L), recordedDelta)
+
+    // Switch to LORA REPORT tab and submit a compact bystander hazard report
+    composeTestRule.onNodeWithTag("groundops_tab_bystander").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("tactical_bystander_report_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("tactical_bystander_report_screen")
+      .performScrollToNode(hasTestTag("tactical_bystander_note_input"))
+    composeTestRule.onNodeWithTag("tactical_bystander_note_input").performTextInput("Albizia blocking Hwy 130")
+    composeTestRule.onNodeWithTag("tactical_bystander_report_screen")
+      .performScrollToNode(hasTestTag("tactical_bystander_submit_button"))
+    composeTestRule.onNodeWithTag("tactical_bystander_submit_button").performClick()
+    assertTrue(submittedHazard != null)
+    assertEquals("Albizia blocking Hwy 130", submittedHazard?.third)
   }
 }

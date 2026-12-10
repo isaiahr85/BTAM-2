@@ -1,0 +1,790 @@
+## Part I: Jetpack Compose OLED Tactical HUD (`feature-hud`)
+
+The HUD is built for multi-day grid-down operation on mobile handsets. True `#000000` surfaces power down OLED subpixels to extend battery life, high-contrast `#00FF41` telemetry stays legible in glare or rain, and role separation isolates **Anonymous Bystander** reporting from biometric-gated **Stay-Behind Command**.
+
+### 1. OLED Battery-Hardened Theme (`TacticalHudTheme.kt`)
+
+```kotlin
+package org.puna.groundops.hud.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import org.puna.groundops.coop.OpsPosture
+
+object HudColors {
+    val TrueBlack = Color(0xFF000000)      // OLED pixels off
+    val PanelSurface = Color(0xFF0A0F0A)   // Minimal-draw dark border fill
+    val PixelGreen = Color(0xFF00FF41)     // Primary nominal telemetry
+    val DimGreen = Color(0xFF007A1F)       // Secondary gridlines & borders
+    val AmberWarn = Color(0xFFFFB300)      // AMBER degraded comms
+    val AlertRed = Color(0xFFFF2A2A)       // RED blackout / SOS
+    val BlackAutonomy = Color(0xFFFF0055)  // BLACK Stay-Behind authority banner
+}
+
+fun OpsPosture.hudColor(): Color = when (this) {
+    OpsPosture.GREEN -> HudColors.PixelGreen
+    OpsPosture.AMBER -> HudColors.AmberWarn
+    OpsPosture.RED -> HudColors.AlertRed
+    OpsPosture.BLACK -> HudColors.BlackAutonomy
+}
+
+private val TacticalColorScheme = darkColorScheme(
+    primary = HudColors.PixelGreen,
+    onPrimary = HudColors.TrueBlack,
+    background = HudColors.TrueBlack,
+    onBackground = HudColors.PixelGreen,
+    surface = HudColors.TrueBlack,
+    onSurface = HudColors.PixelGreen,
+    error = HudColors.AlertRed,
+    onError = HudColors.TrueBlack
+)
+
+private val TacticalTypography = Typography(
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.Bold,
+        fontSize = 15.sp,
+        letterSpacing = 1.sp
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontSize = 13.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        letterSpacing = 0.8.sp
+    )
+)
+
+@Composable
+fun TacticalHudTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = TacticalColorScheme,
+        typography = TacticalTypography,
+        content = content
+    )
+}
+
+```
+
+---
+
+### 2. Persistent Posture Header, Role Isolation & Screens (`TacticalHudScreens.kt`)
+
+`MainHudScaffold` pins the live COOP posture and active transport tier at the top of every screen. Tapping **CMD** triggers an Android `BiometricPrompt` callback before rendering `StayBehindCommandScreen`, while **REPORT** opens directly in zero-collection bystander mode with no sign-in required.
+
+```kotlin
+package org.puna.groundops.hud
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.dp
+import org.puna.groundops.coop.CoopState
+import org.puna.groundops.data.crdt.ResourceKey
+import org.puna.groundops.data.db.HubResourceSummary
+import org.puna.groundops.hud.theme.HudColors
+import org.puna.groundops.hud.theme.hudColor
+import org.puna.groundops.proto.HazardType
+import org.puna.groundops.proto.HubSite
+import org.puna.groundops.transport.TransportTier
+
+enum class HudTab(val label: String) {
+    MAP("MAP"),
+    BYSTANDER("REPORT"),
+    COMMAND("CMD")
+}
+
+@Composable
+fun MainHudScaffold(
+    coopState: CoopState,
+    activeTier: TransportTier?,
+    loRaConnected: Boolean,
+    pendingOutboxCount: Int,
+    hubInventories: List<HubResourceSummary>,
+    isCommandUnlocked: Boolean,
+    onRequestBiometricUnlock: () -> Unit,
+    onSubmitAnonymousHazard: (HazardType, Int, String) -> Unit,
+    onRecordInventoryDelta: (HubSite, ResourceKey, Long) -> Unit,
+    onTriggerSos: () -> Unit,
+    mapContent: @Composable () -> Unit
+) {
+    var selectedTab by remember { mutableStateOf(HudTab.MAP) }
+
+    Scaffold(
+        containerColor = HudColors.TrueBlack,
+        topBar = {
+            TacticalStatusBar(
+                coopState = coopState,
+                activeTier = activeTier,
+                loRaConnected = loRaConnected,
+                pendingOutboxCount = pendingOutboxCount
+            )
+        },
+        bottomBar = {
+            NavigationBar(
+                containerColor = HudColors.TrueBlack,
+                tonalElevation = 0.dp,
+                modifier = Modifier.border(1.dp, HudColors.DimGreen)
+            ) {
+                HudTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = selectedTab == tab,
+                        onClick = {
+                            if (tab == HudTab.COMMAND && !isCommandUnlocked) {
+                                onRequestBiometricUnlock()
+                            }
+                            selectedTab = tab
+                        },
+                        icon = { Text("[${tab.label}]", style = MaterialTheme.typography.titleMedium) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = HudColors.TrueBlack,
+                            indicatorColor = HudColors.PixelGreen,
+                            unselectedIconColor = HudColors.PixelGreen
+                        )
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(HudColors.TrueBlack)
+        ) {
+            when (selectedTab) {
+                HudTab.MAP -> OfflineMapOverlayContainer(
+                    coopState = coopState,
+                    onTriggerSos = onTriggerSos,
+                    mapContent = mapContent
+                )
+                HudTab.BYSTANDER -> AnonymousReportScreen(
+                    onSubmitHazard = onSubmitAnonymousHazard
+                )
+                HudTab.COMMAND -> if (isCommandUnlocked) {
+                    StayBehindCommandScreen(
+                        coopState = coopState,
+                        inventories = hubInventories,
+                        onRecordDelta = onRecordInventoryDelta
+                    )
+                } else {
+                    BiometricLockPlaceholder(onUnlock = onRequestBiometricUnlock)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TacticalStatusBar(
+    coopState: CoopState,
+    activeTier: TransportTier?,
+    loRaConnected: Boolean,
+    pendingOutboxCount: Int
+) {
+    val postureColor = coopState.posture.hudColor()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(HudColors.TrueBlack)
+            .border(1.dp, postureColor)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "POSTURE: ${coopState.posture.name} // ${coopState.authority.name}",
+                color = postureColor,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                text = "Q:$pendingOutboxCount",
+                color = if (pendingOutboxCount > 0) HudColors.AmberWarn else HudColors.PixelGreen,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "LINK: ${activeTier?.name ?: "OFFLINE_STORE_FWD"}",
+                color = HudColors.PixelGreen,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                text = if (loRaConnected) "T114-915: OK" else "T114-915: NO LINK",
+                color = if (loRaConnected) HudColors.PixelGreen else HudColors.AmberWarn,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfflineMapOverlayContainer(
+    coopState: CoopState,
+    onTriggerSos: () -> Unit,
+    mapContent: @Composable () -> Unit
+) {
+    Box(Modifier.fillMaxSize()) {
+        // Hosts MapLibre GL Native AndroidView bound to local hawaii_island.pmtiles
+        mapContent()
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(12.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            Text(
+                text = "FOB: ${coopState.activeFobSite.name}",
+                color = HudColors.PixelGreen,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier
+                    .background(HudColors.TrueBlack)
+                    .border(1.dp, HudColors.DimGreen)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onTriggerSos,
+                shape = RectangleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = HudColors.AlertRed,
+                    contentColor = HudColors.TrueBlack
+                )
+            ) {
+                Text("TX 915MHz SOS", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
+@Composable
+fun AnonymousReportScreen(
+    onSubmitHazard: (HazardType, Int, String) -> Unit
+) {
+    var selectedHazard by remember { mutableStateOf(HazardType.HAZARD_HWY130_BLOCKED) }
+    var severity by remember { mutableIntStateOf(3) }
+    var note by remember { mutableStateOf("") }
+
+    val selectableHazards = listOf(
+        HazardType.HAZARD_HWY130_BLOCKED to "HWY 130 BLOCKED",
+        HazardType.HAZARD_ALBIZIA_DOWN to "ALBIZIA ON LINE/RD",
+        HazardType.HAZARD_POWER_FIBER_CUT to "POWER / FIBER CUT",
+        HazardType.HAZARD_LAVA_ACTIVITY to "LAVA / FISSURE",
+        HazardType.HAZARD_WILDFIRE to "WILDFIRE",
+        HazardType.HAZARD_RF_BLACKOUT to "CELL / RF DEAD ZONE"
+    )
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, HudColors.PixelGreen)
+                    .padding(10.dp)
+            ) {
+                Text(
+                    text = "ANONYMOUS BYSTANDER MODE // ZERO-COLLECTION ENFORCED\n" +
+                           "No callsign, IMEI, MAC, or photos stored. GPS snapped to 1km grid; time quantized to 5m.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HudColors.PixelGreen
+                )
+            }
+        }
+        items(selectableHazards) { (type, label) ->
+            val selected = selectedHazard == type
+            OutlinedButton(
+                onClick = { selectedHazard = type },
+                shape = RectangleShape,
+                border = BorderStroke(1.dp, if (selected) HudColors.PixelGreen else HudColors.DimGreen),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (selected) HudColors.PixelGreen else HudColors.TrueBlack,
+                    contentColor = if (selected) HudColors.TrueBlack else HudColors.PixelGreen
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(label, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        item {
+            Text("SEVERITY: $severity / 5", style = MaterialTheme.typography.labelSmall)
+            Slider(
+                value = severity.toFloat(),
+                onValueChange = { severity = it.toInt() },
+                valueRange = 1f..5f,
+                steps = 3,
+                colors = SliderDefaults.colors(
+                    thumbColor = HudColors.PixelGreen,
+                    activeTrackColor = HudColors.PixelGreen
+                )
+            )
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it.take(48) }, // Matches LoRa MTU cap
+                label = { Text("BRIEF NOTE (MAX 48 CHARS FOR LORA)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    onSubmitHazard(selectedHazard, severity, note)
+                    note = ""
+                },
+                shape = RectangleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = HudColors.PixelGreen,
+                    contentColor = HudColors.TrueBlack
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("DISPATCH ANONYMOUS REPORT", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
+@Composable
+fun StayBehindCommandScreen(
+    coopState: CoopState,
+    inventories: List<HubResourceSummary>,
+    onRecordDelta: (HubSite, ResourceKey, Long) -> Unit
+) {
+    var activeSite by remember { mutableStateOf(coopState.activeFobSite) }
+    val siteRows = inventories.filter { it.hubSite == activeSite.name }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, coopState.posture.hudColor())
+                    .padding(10.dp)
+            ) {
+                Text("STAY-BEHIND C2 // ${coopState.designatedLeadCallsign}", style = MaterialTheme.typography.titleMedium)
+                Text("SEQ #${coopState.lastAuthoritySequenceNum} | ${coopState.auditReason}", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    HubSite.UPPER_AINALOA_CENTRAL to "AINALOA",
+                    HubSite.ORCHIDLAND_40TH_FOB to "ORCHID",
+                    HubSite.HPP_EAST to "HPP",
+                    HubSite.NANAWALE_LEHUA to "NANAWALE"
+                ).forEach { (site, tag) ->
+                    val active = activeSite == site
+                    OutlinedButton(
+                        onClick = { activeSite = site },
+                        shape = RectangleShape,
+                        contentPadding = PaddingValues(4.dp),
+                        border = BorderStroke(1.dp, if (active) HudColors.PixelGreen else HudColors.DimGreen),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(tag, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        items(ResourceKey.entries) { resource ->
+            val qty = siteRows.firstOrNull { it.resourceKey == resource.key }?.netQuantity ?: 0L
+            val step = if (resource == ResourceKey.WATER_GALLONS || resource == ResourceKey.SOLAR_BATTERY_WH) 50L else 1L
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, HudColors.DimGreen)
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(resource.name, style = MaterialTheme.typography.labelSmall)
+                    Text("$qty", style = MaterialTheme.typography.titleMedium, color = HudColors.PixelGreen)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onRecordDelta(activeSite, resource, -step) },
+                        shape = RectangleShape
+                    ) { Text("-$step") }
+                    OutlinedButton(
+                        onClick = { onRecordDelta(activeSite, resource, step) },
+                        shape = RectangleShape
+                    ) { Text("+$step") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BiometricLockPlaceholder(onUnlock: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("COMMAND CONSOLE LOCKED", style = MaterialTheme.typography.titleMedium, color = HudColors.AmberWarn)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onUnlock, shape = RectangleShape) {
+            Text("AUTHENTICATE OPERATOR")
+        }
+    }
+}
+
+```
+
+---
+
+## Part II: Local 12V Edge-Server FastAPI Sync & Export Service (`edge-server/`)
+
+Designed to run offline on a 12V/24V DC single-board computer at **Upper Ainaloa Central**, **HPP East**, **Nanawale (Lehua Rd)**, or **Orchidland 40th Ave FOB**. It uses SQLite in WAL mode (zero cloud, zero Docker requirement), mirrors the exact Android CRDT merge rules, strips client IP metadata on anonymous bystander submissions, and exports directly to **GeoJSON** (for your local Leaflet.js tactical dashboard) and **CSV** (for County Civil Defense handoff).
+
+### 1. Edge Server Implementation (`server.py`)
+
+```python
+import csv
+import io
+import json
+import sqlite3
+import time
+from contextlib import contextmanager
+from typing import List, Optional
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field
+
+DB_PATH = "groundops_edge.db"
+app = FastAPI(title="Big Island GroundOps Edge Sync", version="1.0.0")
+
+
+# ---------- SQLite WAL Bootstrap ----------
+
+def init_db() -> None:
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS hub_resource_counters (
+                hub_site TEXT NOT NULL,
+                resource_key TEXT NOT NULL,
+                actor_id TEXT NOT NULL,
+                positive_total INTEGER NOT NULL,
+                negative_total INTEGER NOT NULL,
+                updated_epoch_ms INTEGER NOT NULL,
+                PRIMARY KEY (hub_site, resource_key, actor_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS hub_status_registers (
+                hub_site TEXT NOT NULL,
+                status_key TEXT NOT NULL,
+                value TEXT NOT NULL,
+                timestamp_ms INTEGER NOT NULL,
+                actor_id TEXT NOT NULL,
+                PRIMARY KEY (hub_site, status_key)
+            );
+
+            CREATE TABLE IF NOT EXISTS hazard_reports (
+                packet_uuid TEXT PRIMARY KEY,
+                created_epoch_sec INTEGER NOT NULL,
+                role_mode TEXT NOT NULL,
+                hazard_type TEXT NOT NULL,
+                lat REAL NOT NULL,
+                lon REAL NOT NULL,
+                severity INTEGER NOT NULL,
+                rssi_dbm INTEGER,
+                short_note TEXT,
+                sender_callsign TEXT
+            );
+            """
+        )
+
+
+@contextmanager
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+init_db()
+
+
+# ---------- Sync Payloads ----------
+
+class CounterSlotDTO(BaseModel):
+    hubSite: str
+    resourceKey: str
+    actorId: str
+    positiveTotal: int = Field(ge=0)
+    negativeTotal: int = Field(ge=0)
+    updatedEpochMs: int
+
+
+class StatusRegisterDTO(BaseModel):
+    hubSite: str
+    statusKey: str
+    value: str
+    timestampMs: int
+    actorId: str
+
+
+class HazardReportDTO(BaseModel):
+    packetUuid: str
+    createdEpochSec: int
+    roleMode: str
+    hazardType: str
+    latE5: int
+    lonE5: int
+    severity: int = Field(ge=1, le=5)
+    rssiDbm: Optional[int] = None
+    shortNote: str = ""
+    senderCallsign: Optional[str] = None
+
+
+class SyncBatchRequest(BaseModel):
+    sinceEpochMs: int = 0
+    counters: List[CounterSlotDTO] = []
+    registers: List[StatusRegisterDTO] = []
+    hazards: List[HazardReportDTO] = []
+
+
+# ---------- Bidirectional CRDT Sync Endpoint (Tier 1 Local Hub Wi-Fi) ----------
+
+@app.post("/api/v1/sync")
+def sync_batch(payload: SyncBatchRequest, request: Request):
+    """
+    Reconciles Android SQLCipher CRDT deltas with the 12V hub SQLite database
+    and returns any newer deltas from other Puna/Kaʻū responders.
+    """
+    with get_db() as conn:
+        merged_counters = 0
+        for c in payload.counters:
+            row = conn.execute(
+                """
+                SELECT positive_total, negative_total, updated_epoch_ms
+                FROM hub_resource_counters
+                WHERE hub_site=? AND resource_key=? AND actor_id=?
+                """,
+                (c.hubSite, c.resourceKey, c.actorId),
+            ).fetchone()
+
+            if row is None:
+                conn.execute(
+                    """
+                    INSERT INTO hub_resource_counters
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (c.hubSite, c.resourceKey, c.actorId, c.positiveTotal, c.negativeTotal, c.updatedEpochMs),
+                )
+                merged_counters += 1
+            else:
+                merged_p = max(row["positive_total"], c.positiveTotal)
+                merged_n = max(row["negative_total"], c.negativeTotal)
+                merged_ts = max(row["updated_epoch_ms"], c.updatedEpochMs)
+                if merged_p != row["positive_total"] or merged_n != row["negative_total"]:
+                    conn.execute(
+                        """
+                        UPDATE hub_resource_counters
+                        SET positive_total=?, negative_total=?, updated_epoch_ms=?
+                        WHERE hub_site=? AND resource_key=? AND actor_id=?
+                        """,
+                        (merged_p, merged_n, merged_ts, c.hubSite, c.resourceKey, c.actorId),
+                    )
+                    merged_counters += 1
+
+        merged_registers = 0
+        for r in payload.registers:
+            row = conn.execute(
+                "SELECT timestamp_ms, actor_id FROM hub_status_registers WHERE hub_site=? AND status_key=?",
+                (r.hubSite, r.statusKey),
+            ).fetchone()
+
+            remote_wins = (
+                row is None
+                or r.timestampMs > row["timestamp_ms"]
+                or (r.timestampMs == row["timestamp_ms"] and r.actorId > row["actor_id"])
+            )
+            if remote_wins:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO hub_status_registers
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (r.hubSite, r.statusKey, r.value, r.timestampMs, r.actorId),
+                )
+                merged_registers += 1
+
+        merged_hazards = 0
+        for h in payload.hazards:
+            # Enforce server-side zero-collection policy on anonymous bystander reports
+            is_bystander = h.roleMode == "ROLE_ANONYMOUS_BYSTANDER"
+            lat = round((h.latE5 / 1e5), 2) if is_bystander else (h.latE5 / 1e5)
+            lon = round((h.lonE5 / 1e5), 2) if is_bystander else (h.lonE5 / 1e5)
+            created_sec = (h.createdEpochSec // 300) * 300 if is_bystander else h.createdEpochSec
+            callsign = None if is_bystander else h.senderCallsign
+
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO hazard_reports
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    h.packetUuid,
+                    created_sec,
+                    h.roleMode,
+                    h.hazardType,
+                    lat,
+                    lon,
+                    h.severity,
+                    h.rssiDbm,
+                    h.shortNote[:120],
+                    callsign,
+                ),
+            )
+            merged_hazards += cur.rowcount
+
+        # Fetch deltas newer than handset's last sync watermark
+        peer_counters = [
+            dict(row)
+            for row in conn.execute(
+                "SELECT * FROM hub_resource_counters WHERE updated_epoch_ms > ?",
+                (payload.sinceEpochMs,),
+            ).fetchall()
+        ]
+        peer_registers = [
+            dict(row)
+            for row in conn.execute(
+                "SELECT * FROM hub_status_registers WHERE timestamp_ms > ?",
+                (payload.sinceEpochMs,),
+            ).fetchall()
+        ]
+
+    return {
+        "serverEpochMs": int(time.time() * 1000),
+        "merged": {
+            "counters": merged_counters,
+            "registers": merged_registers,
+            "hazards": merged_hazards,
+        },
+        "peerDeltas": {
+            "counters": peer_counters,
+            "registers": peer_registers,
+        },
+    }
+
+
+# ---------- Offline Leaflet.js GeoJSON Feed ----------
+
+@app.get("/api/v1/export/geojson")
+def export_hazards_geojson(min_severity: int = Query(1, ge=1, le=5)):
+    """Exports active Puna/Kaʻū hazard and RF blackout reports as RFC 7946 GeoJSON."""
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM hazard_reports WHERE severity >= ? ORDER BY created_epoch_sec DESC",
+            (min_severity,),
+        ).fetchall()
+
+    features = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [row["lon"], row["lat"]]},
+            "properties": {
+                "packet_uuid": row["packet_uuid"],
+                "created_epoch_sec": row["created_epoch_sec"],
+                "role_mode": row["role_mode"],
+                "hazard_type": row["hazard_type"],
+                "severity": row["severity"],
+                "rssi_dbm": row["rssi_dbm"],
+                "short_note": row["short_note"],
+                "sender_callsign": row["sender_callsign"],
+            },
+        }
+        for row in rows
+    ]
+    return JSONResponse({"type": "FeatureCollection", "features": features})
+
+
+# ---------- County Civil Defense CSV Inventory Export ----------
+
+@app.get("/api/v1/export/csv/inventories")
+def export_inventories_csv():
+    """Exports consolidated CRDT hub water, power, and ALICE shelter inventories to CSV."""
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT hub_site, resource_key,
+                   SUM(positive_total) - SUM(negative_total) AS net_quantity,
+                   MAX(updated_epoch_ms) AS last_updated_ms
+            FROM hub_resource_counters
+            GROUP BY hub_site, resource_key
+            ORDER BY hub_site, resource_key
+            """
+        ).fetchall()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["hub_site", "resource_key", "net_quantity", "last_updated_ms"])
+    for r in rows:
+        writer.writerow([r["hub_site"], r["resource_key"], r["net_quantity"], r["last_updated_ms"]])
+
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=puna_hub_inventories.csv"},
+    )
+
+```
+
+### 2. Zero-Log Deployment Command (12V Edge Node)
+
+Run Uvicorn with `--no-access-log` so anonymous bystander HTTP requests never leave source IP addresses or User-Agent headers in hub disk logs:
+
+```bash
+uvicorn server:app --host 0.0.0.0 --port 8443 --no-access-log
+
+```
+
+Would you like to add the **offline Leaflet.js dashboard HTML page** served directly by this FastAPI edge node (plotting the `/api/v1/export/geojson` hazards alongside your four Puna/Kaʻū hub rings), or build the **Gradle build configuration and AndroidManifest permissions** (`USB_DEVICE_ATTACHED`, BLE, Biometric, foreground service) to package the Android project?

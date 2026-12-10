@@ -77,6 +77,7 @@ import com.example.ui.CommandSubTab
 import com.example.ui.ForensicViewModel
 import com.example.ui.PrimaryDestination
 import com.example.ui.ThreatDashboardViewModel
+import com.example.groundops.hud.TacticalCoopStatusBar
 import com.example.ui.components.AccessibilitySettingsDialog
 import com.example.ui.components.ActiveRoleBadgePill
 import com.example.ui.components.FloatingAudioPlayerBar
@@ -176,7 +177,8 @@ fun VeriScopeAppShell(
     return
   }
 
-  // Full-Viewport Near-3D Collaborative Community Roundtable Mode
+  // Full-Viewport 3D Planetary Mission-Control Mode
+  val activeThreatCount = (threatsState as? com.example.ui.ThreatUiState.Success)?.threats?.size ?: 0
   if (forensicState.isFullScreenRoundtable) {
     ImmersiveRoundtableDashboard(
       isFullScreen = true,
@@ -188,6 +190,30 @@ fun VeriScopeAppShell(
       onOpenFullScreenMap = {
         forensicViewModel.setFullScreenRoundtable(false)
         forensicViewModel.setFullScreenMap(true)
+      },
+      initialAmbientMotionEnabled = forensicState.ambientOrbitEnabled,
+      orbitalMode = forensicState.orbitalMode,
+      onChangeOrbitalMode = { forensicViewModel.setOrbitalMode(it) },
+      onAmbientMotionPreferenceChanged = { forensicViewModel.setAmbientOrbitEnabled(it) },
+      reducedMotionEnabled = forensicState.reducedMotionEnabled,
+      onToggleReducedMotion = { forensicViewModel.setReducedMotionEnabled(it) },
+      initialFocusedNodeId = forensicState.lastFocusedSatelliteId,
+      onFocusedNodeChanged = { forensicViewModel.setLastFocusedSatelliteId(it) },
+      activeThreatCount = activeThreatCount,
+      adsbTrackCount = forensicState.adsbTracks.size,
+      secretCount = forensicState.secretVaultState.entries.size,
+      eonetHazardCount = forensicState.eonetEvents.size,
+      onNavigateToPrimaryDestination = { dest ->
+        forensicViewModel.setFullScreenRoundtable(false)
+        forensicViewModel.navigateTo(dest)
+      },
+      onOpenSecretManager = {
+        forensicViewModel.setFullScreenRoundtable(false)
+        showSecretManager = true
+      },
+      onOpenAnonymousBystanderReport = {
+        forensicViewModel.setFullScreenRoundtable(false)
+        onOpenAnonymousBystanderReport()
       },
     )
     return
@@ -226,10 +252,32 @@ fun VeriScopeAppShell(
       onSelectDopplerSite = { forensicViewModel.selectDopplerSite(it) },
       onChangeDopplerOpacity = { forensicViewModel.setDopplerOpacity(it) },
       onRefreshDoppler = { forensicViewModel.refreshDopplerRadar() },
+      onSelectSatelliteLayer = { forensicViewModel.selectSatelliteLayer(it) },
+      onRefreshSatellite = { forensicViewModel.refreshSatelliteImagery() },
       onToggleAdsbAutoRefresh = { forensicViewModel.toggleAdsbAutoRefresh() },
       onRefreshAdsb = { forensicViewModel.refreshAdsbTraffic() },
       onSelectAdsbTrack = { forensicViewModel.selectAdsbTrack(it) },
       onCenterOnAdsbTrack = { forensicViewModel.centerOnAdsbTrack(it) },
+      onSelectDistrict = { forensicViewModel.selectBigIslandDistrict(it) },
+      onActivateHawaiiOpsMode = { forensicViewModel.activateHawaiiIslandOpsMode() },
+      onToggleQuadCommand = { forensicViewModel.toggleQuadCommandView() },
+      onExpandQuadPane = { forensicViewModel.expandQuadPane(it) },
+      onSelectCamera = { forensicViewModel.selectCamera(it) },
+      onToggleRule = { forensicViewModel.toggleWeatherAutomationRule(it) },
+      onTriggerRuleDrill = { forensicViewModel.triggerWeatherRuleDrill(it) },
+      onToggleHdotCategory = { forensicViewModel.toggleHdotCategory(it) },
+      onToggleGoAkamaiCategory = { forensicViewModel.toggleGoAkamaiCategory(it) },
+      onToggleEmergencyCategory = { forensicViewModel.toggleEmergencyCategory(it) },
+      onUpdateTrafficConfig = { forensicViewModel.updateTrafficConfig(it) },
+      onSelectDopplerProduct = { forensicViewModel.selectDopplerProduct(it) },
+      onSelectForecastLayer = { forensicViewModel.selectForecastLayer(it) },
+      onSelectGoesBand = { forensicViewModel.selectGoesBand(it) },
+      onRefreshMultiAgency = { forensicViewModel.refreshMultiAgencyOperations() },
+      onClearWeatherBanner = { forensicViewModel.clearWeatherOpsBanner() },
+      onOpenSecretManager = {
+        forensicViewModel.setFullScreenMap(false)
+        showSecretManager = true
+      },
     )
     return
   }
@@ -243,7 +291,9 @@ fun VeriScopeAppShell(
 
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val useRail = maxWidth >= 600.dp
-    val isDarkPosture = forensicState.themePosture == ThemePosture.VOLCANIC_DARK
+    val isDarkPosture = forensicState.themePosture == ThemePosture.VOLCANIC_DARK ||
+      forensicState.themePosture == ThemePosture.OLED_TACTICAL ||
+      forensicState.coopState.posture.autoEngagesOledTactical
 
     Scaffold(
       containerColor = MaterialTheme.colorScheme.background,
@@ -264,13 +314,31 @@ fun VeriScopeAppShell(
               ) {
                 MalamaEmblemBadge(size = 38.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Text(
-                    text = "Aloha, $greetingFirstName",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    Text(
+                      text = stringResource(R.string.app_name),
+                      style = MaterialTheme.typography.titleMedium,
+                      fontWeight = FontWeight.ExtraBold,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    androidx.compose.material3.Surface(
+                      color = MaterialTheme.colorScheme.primary,
+                      shape = RoundedCornerShape(999.dp),
+                      modifier = Modifier.testTag("topbar_ai_short_badge"),
+                    ) {
+                      Text(
+                        text = stringResource(R.string.app_short_name),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                      )
+                    }
+                  }
                   ActiveRoleBadgePill(role = forensicState.activeRole)
                 }
               }
@@ -286,7 +354,7 @@ fun VeriScopeAppShell(
               ) {
                 Icon(
                   imageVector = if (isDarkPosture) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                  contentDescription = if (isDarkPosture) "Switch to Warm Linen light mode" else "Switch to Volcanic Night dark mode",
+                  contentDescription = "Cycle theme posture (Warm Mālama / Obsidian Space / OLED Tactical)",
                   tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
@@ -320,8 +388,8 @@ fun VeriScopeAppShell(
                   forensicViewModel.setAccessibilityOptions(visualAudioEnabled = nextAudio)
                   if (nextAudio) {
                     forensicViewModel.speakSectionIfEnabled(
-                      "VeriScope Overview",
-                      "Visual audio enabled on ${forensicState.activeDestination.label}.",
+                      "AlohaIsaiah (AI) Overview",
+                      "Visual audio enabled on ${forensicState.activeDestination.label} for $greetingFirstName.",
                       forceSpeak = true,
                     )
                   } else {
@@ -365,6 +433,15 @@ fun VeriScopeAppShell(
                   tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
+            },
+          )
+          TacticalCoopStatusBar(
+            coopState = forensicState.coopState,
+            transportSnapshot = forensicState.transportSnapshot,
+            pendingOutboxCount = forensicState.pendingOutboxCount,
+            onClick = {
+              forensicViewModel.navigateTo(PrimaryDestination.COMMAND)
+              forensicViewModel.selectCommandSubTab(CommandSubTab.GROUND_OPS)
             },
           )
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -479,10 +556,29 @@ fun VeriScopeAppShell(
                     threatViewModel.createCaseDossier(num, title, sec, lat, lon, notes)
                   },
                   onOpenForensicLab = { forensicViewModel.navigateTo(PrimaryDestination.LAB) },
-                  onRunBtamBriefing = { forensicViewModel.runBtamGeminiBriefing() },
-                  onLogBtamReassessment = { forensicViewModel.logBtamReassessment() },
-                  onSyncBtamWebhooks = { forensicViewModel.syncIntelSignalsToBtam() },
+                  onScrapeLiveSocialFeeds = { forensicViewModel.scrapeLiveSocialFeeds(it) },
+                  onIngestWatchPayload = { forensicViewModel.ingestSocialPayloadToWatch(it) },
+                  onSelectWatchCategory = { forensicViewModel.selectWatchCategory(it) },
+                  onRunWatchBriefing = { forensicViewModel.runMultiAgencyWatchBriefing() },
                   onLocateConvergenceOnMap = { lat, lon -> forensicViewModel.focusMapOnCoordinates(lat, lon) },
+                  onGroundOpsCommandUnlocked = { forensicViewModel.setGroundOpsCommandUnlocked(true) },
+                  onGroundOpsLockCommand = { forensicViewModel.setGroundOpsCommandUnlocked(false) },
+                  onSubmitLoraBystanderHazard = { type, sev, note ->
+                    forensicViewModel.submitLoraBystanderHazard(type, sev, note)
+                  },
+                  onRecordHubInventoryDelta = { site, res, delta ->
+                    forensicViewModel.recordHubInventoryDelta(site, res, delta)
+                  },
+                  onSelectActiveFobSite = { forensicViewModel.selectActiveFobSite(it) },
+                  onTriggerGroundOpsSos = { forensicViewModel.triggerGroundOpsSos() },
+                  onEscalateCoopPosture = { posture, reason ->
+                    forensicViewModel.escalateCoopPosture(posture, reason)
+                  },
+                  onVerifyStandDownToGreen = { forensicViewModel.verifySignedStandDownToGreen() },
+                  onFlushGroundOpsOutbox = { forensicViewModel.flushGroundOpsOutbox() },
+                  onSyncLocalEdgeHub = { forensicViewModel.syncWithLocalEdgeHub() },
+                  onExportGroundOpsGeoJson = { forensicViewModel.exportGroundOpsGeoJson() },
+                  onExportGroundOpsCsv = { forensicViewModel.exportGroundOpsCsv() },
                   onSpeakBriefing = { title, body ->
                     forensicViewModel.speakSectionIfEnabled(title, body, forceSpeak = true)
                   },
@@ -494,11 +590,17 @@ fun VeriScopeAppShell(
                   onOpenRolePrimaryAction = { forensicViewModel.openActiveRolePrimaryAction() },
                   bystanderQueue = bystanderQueue,
                   onOpenAnonymousBystanderReport = onOpenAnonymousBystanderReport,
-                  onPromoteAnonymousReport = { forensicViewModel.promoteAnonymousReportToBtam(it) },
+                  onPromoteAnonymousReport = { forensicViewModel.promoteAnonymousReportToWatch(it) },
                   onReplyToAnonymousReport = { hash, question ->
-                    forensicViewModel.sendBtamQuestionToBystander(hash, question)
+                    forensicViewModel.sendWatchDeskQuestionToBystander(hash, question)
                   },
                   onOpenFullScreenRoundtable = { forensicViewModel.setFullScreenRoundtable(true) },
+                  onChangeOrbitalMode = { forensicViewModel.setOrbitalMode(it) },
+                  onAmbientMotionPreferenceChanged = { forensicViewModel.setAmbientOrbitEnabled(it) },
+                  onToggleReducedMotion = { forensicViewModel.setReducedMotionEnabled(it) },
+                  onFocusedNodeChanged = { forensicViewModel.setLastFocusedSatelliteId(it) },
+                  onNavigateToPrimaryDestination = { forensicViewModel.navigateTo(it) },
+                  onOpenSecretManager = { showSecretManager = true },
                 )
                 PrimaryDestination.SAT_FEED -> SatFeedScreen(
                   forensicState = forensicState,
@@ -515,11 +617,19 @@ fun VeriScopeAppShell(
                       notes = notes,
                     )
                   },
+                  onSelectSatelliteLayer = { forensicViewModel.selectSatelliteLayer(it) },
+                  onSelectGoesBand = { forensicViewModel.selectGoesBand(it) },
+                  onResetDateToLatest = { forensicViewModel.resetGibsDateToLatest() },
+                  onRefreshSatellite = { forensicViewModel.refreshSatelliteImagery() },
+                  onOpenFullScreenMap = { forensicViewModel.setFullScreenMap(true) },
+                  onSelectDopplerProduct = { forensicViewModel.selectDopplerProduct(it) },
+                  onSelectForecastLayer = { forensicViewModel.selectForecastLayer(it) },
                 )
                 PrimaryDestination.CATALOG -> CatalogScreen(
                   forensicState = forensicState,
                   onSelectDopplerSite = { forensicViewModel.selectDopplerSite(it) },
                   onOpenFullScreenMap = { forensicViewModel.setFullScreenMap(true) },
+                  onRefreshDoppler = { forensicViewModel.refreshDopplerRadar() },
                 )
                 PrimaryDestination.LAB -> ForensicLabScreen(
                   forensicState = forensicState,
@@ -596,6 +706,10 @@ fun VeriScopeAppShell(
         onOpenDisclosures()
       },
       onDismiss = { showA11yDialog = false },
+      themePosture = forensicState.themePosture,
+      onSelectThemePosture = { forensicViewModel.setThemePosture(it) },
+      reducedMotionEnabled = forensicState.reducedMotionEnabled,
+      onToggleReducedMotion = { forensicViewModel.setReducedMotionEnabled(it) },
     )
   }
 }

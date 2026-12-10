@@ -1,10 +1,5 @@
 package com.example.bystander
 
-import com.example.btam.AuthorizedReport
-import com.example.btam.AuthorizedSourceType
-import com.example.btam.BtamEvidenceEvaluation
-import com.example.btam.CommunicationSpace
-import com.example.btam.SystemDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,7 +45,7 @@ class AnonymousBystanderGateway(
   // Fixed, generic header set to avoid device/OS fingerprinting
   private val anonymizedHeaders = mapOf(
     "Content-Type" to "application/json",
-    "User-Agent" to "VeriScope-Anonymous-Intake/1.0",
+    "User-Agent" to "AlohaIsaiah-Anonymous-Intake/2.0",
     "Cache-Control" to "no-store",
     "DNT" to "1",
   )
@@ -86,7 +81,7 @@ class AnonymousBystanderGateway(
         enabled = autoScrubContactInfo,
       )
       require(cleanedText.length >= 10) {
-        "Please include enough observable detail for the BTAM team to assess safety."
+        "Please include enough observable detail for the Multi-Agency Watch Desk to assess safety."
       }
       require(rawJpegAttachments.size <= ZeroCollectionSanitizer.MAX_ATTACHMENTS) {
         "Up to ${ZeroCollectionSanitizer.MAX_ATTACHMENTS} sanitized photo attachments are permitted."
@@ -148,30 +143,15 @@ class AnonymousBystanderGateway(
 }
 
 /**
- * BTAM-side mapper converting an incoming zero-collection bystander submission
- * into VeriScope's BTAM Section X AuthorizedReport without any reporter identity fields.
+ * Formats a strictly anonymized intake summary for the Multi-Agency Watch Desk
+ * without attaching any reporter identity or device metadata.
  */
-fun ZeroCollectionBystanderPayload.toBtamAuthorizedReport(): AuthorizedReport =
-  AuthorizedReport(
-    sourceType = AuthorizedSourceType.ORGANIZATIONAL_REPORTING_CHANNEL,
-    systemDomain = SystemDomain.SUPERVISORS_AND_COWORKERS,
-    platform = "VeriScope Anonymous Bystander Portal",
-    spaceType = CommunicationSpace.CLOSED_OR_PRIVATE,
-    timestampEpochMs = coarseSubmittedEpochMs,
-    rawContent = incidentDescription,
-    legalAuthorityRef = "VOLUNTARY_ANONYMOUS_BYSTANDER_ZERO_COLLECTION",
-    evaluation = BtamEvidenceEvaluation(
-      contextNotes = buildString {
-        append("Category: ${concernCategory.label}.")
-        voluntarilyMentionedLocation?.let { append(" Voluntary site ref: $it.") }
-        if (sanitizedAttachmentsBase64.isNotEmpty()) {
-          append(" ${sanitizedAttachmentsBase64.size} EXIF-stripped photo(s) attached.")
-        }
-        append(" Reporter identity not collected per policy.")
-      },
-      corroborationCount = 0,
-      credibilityScore = 0.5,
-      behavioralSignificance = if (concernCategory.isObjectivelyConcerning) 0.8 else 0.55,
-    ),
-    isImminentThreatToLife = isEmergencyImminent,
-  )
+fun ZeroCollectionBystanderPayload.toZeroCollectionWatchSummary(): String = buildString {
+  append("[${concernCategory.label}] ")
+  append(incidentDescription)
+  voluntarilyMentionedLocation?.let { append(" · Voluntary site ref: $it") }
+  if (sanitizedAttachmentsBase64.isNotEmpty()) {
+    append(" · ${sanitizedAttachmentsBase64.size} EXIF-stripped photo(s)")
+  }
+  append(" · Zero-PII Attested ($policyAttestationVersion)")
+}

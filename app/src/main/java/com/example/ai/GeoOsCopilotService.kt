@@ -1,16 +1,14 @@
 package com.example.ai
 
 import android.util.Log
-import com.example.btam.BtamCaseJsonSerializer
-import com.example.btam.BtamCaseRecord
-import com.example.btam.GeminiBtamBriefing
-import com.example.btam.NtacAssessmentTheme
-import com.example.btam.WarningBehaviorIndicator
 import com.example.model.AirspaceAltitudeBand
 import com.example.model.BaseMapLayerType
 import com.example.model.GeospatialLayerType
 import com.example.model.TemporalFilterWindow
 import com.example.model.UserWaypoint
+import com.example.watch.DigitalTrafficAnomaly
+import com.example.watch.GeminiWatchBriefing
+import com.example.watch.ScrapedSocialItem
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -27,6 +25,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class GeoOsCopilotResponse(
@@ -47,13 +46,6 @@ sealed interface CopilotUiState {
   data class Error(val message: String) : CopilotUiState
 }
 
-sealed interface BtamBriefingUiState {
-  data object Idle : BtamBriefingUiState
-  data class Streaming(val statusLabel: String, val receivedChars: Int) : BtamBriefingUiState
-  data class Success(val briefing: GeminiBtamBriefing, val modelUsed: String) : BtamBriefingUiState
-  data class Error(val message: String) : BtamBriefingUiState
-}
-
 class GeoOsCopilotService {
   companion object {
     private const val TAG = "GeoOsCopilotService"
@@ -66,8 +58,8 @@ class GeoOsCopilotService {
   private val copilotSystemInstruction = content {
     text(
       """
-      You are the VeriScope GeoOS Tactical Situational Awareness Copilot for Hawaiʻi Island aviation, terrain, weather, and mission operations.
-      Translate the operator's natural-language command into structured map configuration recommendations, correlated multi-source alerts (ADS-B, TFR/NOTAM, terrain obstacles, geofences, weather radar), and optional safe alternate waypoints in Hawaiʻi Island bounds (lat 18.9..20.3, lon -156.1..-154.8).
+      You are the AlohaIsaiah (AI) GeoOS Tactical Situational Awareness Copilot for Hawaiʻi Island aviation, transportation, weather, GroundOps, and emergency operations.
+      Translate the operator's natural-language command into structured map configuration recommendations, correlated multi-source alerts (HDOT, GoAkamai, ADS-B, TFR/NOTAM, terrain obstacles, geofences, weather radar, GroundOps hazards), and optional safe alternate waypoints in Hawaiʻi Island bounds (lat 18.9..20.3, lon -156.1..-154.8).
       Only use valid enum names for recommendedBaseLayer, recommendedEnableLayers, recommendedAltitudeBand, and recommendedTemporalWindow.
       Never invent fake sensor readings; correlate only from the supplied operational snapshot.
       """.trimIndent(),
@@ -110,32 +102,27 @@ class GeoOsCopilotService {
     ),
   )
 
-  private val btamSystemInstruction = content {
+  private val watchSystemInstruction = content {
     text(
       """
-      You are an analytical assistant supporting a multidisciplinary Behavioral Threat Assessment and Management (BTAM) team following U.S. Secret Service NTAC principles and Section X (Digital Ecosystem Analysis and AI-Enabled Threat Assessment).
-      MANDATORY CONSTRAINTS:
-      1. Focus on observable behaviors, escalation pathways, leakage indicators, context, corroboration, and credibility — never demographic profiling or deterministic prediction.
-      2. Distinguish low-risk Automated Noise from Adaptive/Agentic or Human-AI Hybrid activity; explicitly note attribution uncertainty where hybrid or AI tools are suspected.
-      3. Never draw conclusions from network centrality metrics alone; pair with behavioral context.
-      4. Recommend ONLY prevention, safety planning, welfare checks, mediation, and supportive management interventions. NEVER recommend offensive intelligence, disruption, or targeting.
+      You are the AlohaIsaiah (AI) Multi-Agency Situational Awareness & Anti-Terrorist Watch Analyst for Hawaiʻi Island.
+      Analyze scraped public social streams, anonymous zero-collection bystander hazard reports, digital/roadway traffic anomalies (HDOT, GoAkamai, ADS-B), RF/link degradation, and COOP posture.
+      MANDATORY PRINCIPLES:
+      1. Focus strictly on observable critical-infrastructure threats, corridor blockages, suspicious physical/cyber/RF anomalies, and public safety verification.
+      2. Distinguish unverified social noise or rumors from corroborated multi-agency telemetry; explicitly call out corroboration gaps and zero-PII bystander privacy boundaries.
+      3. Recommend lawful multi-agency coordination, infrastructure hardening, public safety advisories, and GroundOps continuity actions (Upper Ainaloa, HPP East, Nanawale, Orchidland 40th FOB, Kaʻū).
       """.trimIndent(),
     )
   }
 
-  private val btamResponseSchema = Schema.obj(
+  private val watchResponseSchema = Schema.obj(
     mapOf(
-      "behavioralSignificanceSummary" to Schema.string("Contextual behavioral significance summary."),
-      "detectedWarningBehaviors" to Schema.array(
-        Schema.string("WarningBehaviorIndicator enum names: LEAKAGE, FIXATION, IDENTIFICATION, NOVEL_AGGRESSION, ENERGY_BURST, DIGITAL_ESCALATION_PATTERN."),
-      ),
-      "detectedNtacThemes" to Schema.array(
-        Schema.string("NtacAssessmentTheme enum names such as STRESSORS, INTERPERSONAL_DIFFICULTIES, CONCERNING_OR_THREATENING_COMMUNICATIONS, FIXATIONS, ELICITED_CONCERN_IN_OTHERS."),
-      ),
-      "aiEcosystemAssessment" to Schema.string("Review of automated noise vs. adaptive/agentic or hybrid ecosystem patterns."),
-      "attributionUncertaintyNotes" to Schema.string("Explicit civil-liberties and attribution uncertainty caveats."),
-      "recommendedSupportiveInterventions" to Schema.array(Schema.string("Prevention-oriented supportive intervention.")),
-      "protectiveFactorsToReinforce" to Schema.array(Schema.string("Protective factor to sustain or strengthen.")),
+      "watchSummary" to Schema.string("Executive multi-agency situational awareness & anti-terror watch summary."),
+      "elevatedWatchIndicators" to Schema.array(Schema.string("Observed threat, suspicious activity, or disruption indicator.")),
+      "criticalInfrastructureRisks" to Schema.array(Schema.string("Power, fiber, Highway 130, harbor, airport, or RF risk.")),
+      "digitalTrafficAnomalies" to Schema.array(Schema.string("Correlated roadway, ADS-B, social velocity, or RF anomaly.")),
+      "multiAgencyActions" to Schema.array(Schema.string("Recommended multi-agency verification, safety, or COOP action.")),
+      "corroborationCaveats" to Schema.string("Attribution uncertainty, unverified rumor caveats, and privacy compliance notes."),
     ),
   )
 
@@ -147,12 +134,12 @@ class GeoOsCopilotService {
     buildStructuredModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, copilotSystemInstruction, copilotResponseSchema)
   }
 
-  private val primaryBtamModel: GenerativeModel by lazy {
-    buildStructuredModel(PRIMARY_MODEL, ThinkingLevel.LOW, btamSystemInstruction, btamResponseSchema)
+  private val primaryWatchModel: GenerativeModel by lazy {
+    buildStructuredModel(PRIMARY_MODEL, ThinkingLevel.LOW, watchSystemInstruction, watchResponseSchema)
   }
 
-  private val fallbackBtamModel: GenerativeModel by lazy {
-    buildStructuredModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, btamSystemInstruction, btamResponseSchema)
+  private val fallbackWatchModel: GenerativeModel by lazy {
+    buildStructuredModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, watchSystemInstruction, watchResponseSchema)
   }
 
   private fun buildStructuredModel(
@@ -261,79 +248,121 @@ class GeoOsCopilotService {
     parseCopilotResponse(rawJson, modelName)
   }
 
-  suspend fun runBtamBriefing(
-    caseRecord: BtamCaseRecord,
+  suspend fun runMultiAgencyWatchBriefing(
+    coopPostureLabel: String,
+    scrapedItems: List<ScrapedSocialItem>,
+    trafficAnomalies: List<DigitalTrafficAnomaly>,
     onProgress: (String, Int) -> Unit,
-  ): Result<Pair<GeminiBtamBriefing, String>> = runCatching {
-    val caseJson = BtamCaseJsonSerializer.toJsonString(caseRecord)
-    val fullPrompt = """
-      Review the following legally authorized BTAM Section X case record and return a structured prevention-oriented briefing covering:
-      - Contextual behavioral significance (NTAC Contextual, Behavioral, and Summative themes)
-      - AI ecosystem classification review (noise vs. agentic/hybrid)
-      - Attribution uncertainty and civil-liberties caveats
-      - Multidisciplinary, prevention-oriented intervention recommendations
+  ): Result<Pair<GeminiWatchBriefing, String>> = runCatching {
+    val snapshotJson = buildWatchContextJson(coopPostureLabel, scrapedItems, trafficAnomalies)
+    val prompt = """
+      Analyze this live Hawaiʻi Island Multi-Agency Situational Awareness snapshot combining scraped social feeds, zero-collection bystander reports, digital/roadway traffic monitors, and COOP posture.
+      Return structured JSON for the Watch Desk.
 
-      CASE RECORD:
-      $caseJson
+      OPERATIONAL SNAPSHOT JSON:
+      $snapshotJson
     """.trimIndent()
 
     val (rawJson, modelName) = streamWithFailover(
-      primary = primaryBtamModel,
-      fallback = fallbackBtamModel,
-      prompt = fullPrompt,
+      primary = primaryWatchModel,
+      fallback = fallbackWatchModel,
+      prompt = prompt,
       onProgress = onProgress,
     )
-    parseBtamBriefing(rawJson) to modelName
+    parseWatchBriefing(rawJson) to modelName
+  }
+
+  internal fun buildWatchContextJson(
+    coopPostureLabel: String,
+    scrapedItems: List<ScrapedSocialItem>,
+    trafficAnomalies: List<DigitalTrafficAnomaly>,
+  ): String {
+    val itemsArr = JSONArray().apply {
+      scrapedItems.take(15).forEach { item ->
+        put(
+          JSONObject()
+            .put("platform", item.sourcePlatform)
+            .put("category", item.watchCategory.name)
+            .put("riskScore", item.riskScore)
+            .put("corroborated", item.corroborated)
+            .put("headline", item.headline)
+            .put("indicators", JSONArray(item.matchedIndicators)),
+        )
+      }
+    }
+    val trafficArr = JSONArray().apply {
+      trafficAnomalies.forEach { a ->
+        put(
+          JSONObject()
+            .put("corridor", a.corridor)
+            .put("domain", a.domain)
+            .put("status", a.statusLabel)
+            .put("risk", a.riskLevel.name)
+            .put("detail", a.detail),
+        )
+      }
+    }
+    return JSONObject()
+      .put("coopPosture", coopPostureLabel)
+      .put("scrapedSocialCount", scrapedItems.size)
+      .put("scrapedItems", itemsArr)
+      .put("digitalTrafficAnomalies", trafficArr)
+      .toString()
   }
 
   internal fun parseCopilotResponse(rawJson: String, modelUsed: String): GeoOsCopilotResponse {
-    val obj = JSONObject(rawJson)
-    val alerts = mutableListOf<String>()
-    obj.optJSONArray("correlatedAlerts")?.let { arr ->
-      for (i in 0 until arr.length()) {
-        val line = arr.optString(i).trim()
-        if (line.isNotEmpty()) alerts.add(line)
-      }
-    }
-    val baseLayer = obj.optString("recommendedBaseLayer", "")
-      .takeIf { it.isNotBlank() }
-      ?.let { runCatching { BaseMapLayerType.valueOf(it) }.getOrNull() }
-    val enableLayers = mutableListOf<GeospatialLayerType>()
-    obj.optJSONArray("recommendedEnableLayers")?.let { arr ->
-      for (i in 0 until arr.length()) {
-        runCatching { GeospatialLayerType.valueOf(arr.optString(i)) }.getOrNull()
-          ?.let { enableLayers.add(it) }
-      }
-    }
-    val altBand = obj.optString("recommendedAltitudeBand", "")
-      .takeIf { it.isNotBlank() }
-      ?.let { runCatching { AirspaceAltitudeBand.valueOf(it) }.getOrNull() }
-    val tempWindow = obj.optString("recommendedTemporalWindow", "")
-      .takeIf { it.isNotBlank() }
-      ?.let { runCatching { TemporalFilterWindow.valueOf(it) }.getOrNull() }
-    val waypoints = mutableListOf<UserWaypoint>()
-    obj.optJSONArray("alternateWaypoints")?.let { arr ->
-      for (i in 0 until arr.length()) {
-        val wpObj = arr.optJSONObject(i) ?: continue
-        val lat = wpObj.optDouble("latitude", Double.NaN)
-        val lon = wpObj.optDouble("longitude", Double.NaN)
-        if (!lat.isNaN() && !lon.isNaN() && lat in 18.2..22.8 && lon in -160.8..-154.2) {
-          waypoints.add(
-            UserWaypoint(
-              id = "ai-wp-${i + 1}",
-              label = wpObj.optString("label", "ALT-${i + 1}").ifBlank { "ALT-${i + 1}" },
-              latitude = lat,
-              longitude = lon,
-            ),
-          )
+    val root = JSONObject(rawJson)
+    val summary = root.optString("summary", "Operational snapshot analyzed.")
+    val alerts = buildList {
+      val arr = root.optJSONArray("correlatedAlerts")
+      if (arr != null) {
+        for (i in 0 until arr.length()) {
+          val line = arr.optString(i).trim()
+          if (line.isNotEmpty()) add(line)
         }
       }
     }
+    val baseLayer = root.optString("recommendedBaseLayer", "")
+      .takeIf { it.isNotBlank() }
+      ?.let { name -> BaseMapLayerType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+
+    val enableLayers = buildList {
+      val arr = root.optJSONArray("recommendedEnableLayers")
+      if (arr != null) {
+        for (i in 0 until arr.length()) {
+          val name = arr.optString(i).trim()
+          GeospatialLayerType.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { add(it) }
+        }
+      }
+    }
+    val altBand = root.optString("recommendedAltitudeBand", "")
+      .takeIf { it.isNotBlank() }
+      ?.let { name -> AirspaceAltitudeBand.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+
+    val tempWindow = root.optString("recommendedTemporalWindow", "")
+      .takeIf { it.isNotBlank() }
+      ?.let { name -> TemporalFilterWindow.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+
+    val waypoints = buildList {
+      val arr = root.optJSONArray("alternateWaypoints")
+      if (arr != null) {
+        for (i in 0 until arr.length()) {
+          val obj = arr.optJSONObject(i) ?: continue
+          val label = obj.optString("label", "Alt WP ${i + 1}")
+          val lat = obj.optDouble("latitude", Double.NaN)
+          val lon = obj.optDouble("longitude", Double.NaN)
+          if (!lat.isNaN() && !lon.isNaN() && lat in 18.5..22.5 && lon in -161.0..-154.0) {
+            add(UserWaypoint(id = "ai-wp-$i", label = label, latitude = lat, longitude = lon))
+          }
+        }
+      }
+    }
+
     return GeoOsCopilotResponse(
-      summary = obj.optString("summary", "Operational assessment complete."),
+      summary = summary,
       correlatedAlerts = alerts,
       recommendedBaseLayer = baseLayer,
-      recommendedEnableLayers = enableLayers.distinct(),
+      recommendedEnableLayers = enableLayers,
       recommendedAltitudeBand = altBand,
       recommendedTemporalWindow = tempWindow,
       alternateWaypoints = waypoints,
@@ -341,44 +370,22 @@ class GeoOsCopilotService {
     )
   }
 
-  internal fun parseBtamBriefing(rawJson: String): GeminiBtamBriefing {
-    val obj = JSONObject(rawJson)
-    val behaviors = mutableListOf<WarningBehaviorIndicator>()
-    obj.optJSONArray("detectedWarningBehaviors")?.let { arr ->
-      for (i in 0 until arr.length()) {
-        runCatching { WarningBehaviorIndicator.valueOf(arr.optString(i)) }.getOrNull()
-          ?.let { behaviors.add(it) }
-      }
+  internal fun parseWatchBriefing(rawJson: String): GeminiWatchBriefing {
+    val root = JSONObject(rawJson)
+    fun readStrings(key: String): List<String> {
+      val arr = root.optJSONArray(key) ?: return emptyList()
+      return (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotEmpty() } }
     }
-    val themes = mutableListOf<NtacAssessmentTheme>()
-    obj.optJSONArray("detectedNtacThemes")?.let { arr ->
-      for (i in 0 until arr.length()) {
-        runCatching { NtacAssessmentTheme.valueOf(arr.optString(i)) }.getOrNull()
-          ?.let { themes.add(it) }
-      }
-    }
-    val interventions = mutableListOf<String>()
-    obj.optJSONArray("recommendedSupportiveInterventions")?.let { arr ->
-      for (i in 0 until arr.length()) {
-        val item = arr.optString(i).trim()
-        if (item.isNotEmpty()) interventions.add(item)
-      }
-    }
-    val protective = mutableListOf<String>()
-    obj.optJSONArray("protectiveFactorsToReinforce")?.let { arr ->
-      for (i in 0 until arr.length()) {
-        val item = arr.optString(i).trim()
-        if (item.isNotEmpty()) protective.add(item)
-      }
-    }
-    return GeminiBtamBriefing(
-      behavioralSignificanceSummary = obj.optString("behavioralSignificanceSummary", ""),
-      detectedWarningBehaviors = behaviors.distinct(),
-      detectedNtacThemes = themes.distinct(),
-      aiEcosystemAssessment = obj.optString("aiEcosystemAssessment", ""),
-      attributionUncertaintyNotes = obj.optString("attributionUncertaintyNotes", ""),
-      recommendedSupportiveInterventions = interventions,
-      protectiveFactorsToReinforce = protective,
+    return GeminiWatchBriefing(
+      watchSummary = root.optString("watchSummary", "Multi-agency watch telemetry analyzed."),
+      elevatedWatchIndicators = readStrings("elevatedWatchIndicators"),
+      criticalInfrastructureRisks = readStrings("criticalInfrastructureRisks"),
+      digitalTrafficAnomalies = readStrings("digitalTrafficAnomalies"),
+      multiAgencyActions = readStrings("multiAgencyActions"),
+      corroborationCaveats = root.optString(
+        "corroborationCaveats",
+        "Corroborate all unverified social and anonymous bystander signals against official Hawaiʻi multi-agency telemetry before escalation.",
+      ),
     )
   }
 }

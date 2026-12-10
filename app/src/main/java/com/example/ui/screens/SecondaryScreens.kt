@@ -3,8 +3,10 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,14 +25,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EnhancedEncryption
+import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,14 +46,17 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -56,17 +65,21 @@ import coil.compose.AsyncImage
 import com.example.data.OrchidlandDicmData
 import com.example.model.CaseDossierRecord
 import com.example.model.CaseStatus
+import com.example.model.DopplerRadarProduct
+import com.example.model.OperationalDomain
 import com.example.model.ThreatSector
+import com.example.model.WeatherForecastLayer
 import com.example.network.GibsPreset
 import com.example.network.HawaiiDopplerUrlBuilder
 import com.example.network.NasaGibsUrlBuilder
-import androidx.compose.material.icons.filled.FolderSpecial
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.SatelliteAlt
+import com.example.network.NoaaGoesSatelliteUrlBuilder
+import com.example.network.SatelliteImageryLayer
 import com.example.ui.CasesUiState
 import com.example.ui.ForensicUiState
 import com.example.ui.components.IslandTone
 import com.example.ui.components.MalamaSubScreenHeroHeader
+import com.example.ui.components.MapFeedLoadStatus
+import com.example.ui.components.ResilientMapAsyncImage
 import java.util.Locale
 
 @Composable
@@ -76,20 +89,49 @@ fun SatFeedScreen(
   onUpdateDate: (String) -> Unit,
   onRefreshEonet: () -> Unit,
   onPromoteEonetToCase: (title: String, lat: Double, lon: Double, notes: String) -> Unit,
+  onSelectSatelliteLayer: (SatelliteImageryLayer) -> Unit = {},
+  onSelectGoesBand: (NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand) -> Unit = {},
+  onResetDateToLatest: () -> Unit = { onUpdateDate("") },
+  onRefreshSatellite: () -> Unit = {},
+  onOpenFullScreenMap: () -> Unit = {},
+  onSelectDopplerProduct: (DopplerRadarProduct) -> Unit = {},
+  onSelectForecastLayer: (WeatherForecastLayer) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val snapshotUrl = remember(
+  var gibsRetryNonce by remember { mutableIntStateOf(0) }
+  var goesRetryNonce by remember { mutableIntStateOf(0) }
+  var gibsStatus by remember { mutableStateOf<MapFeedLoadStatus>(MapFeedLoadStatus.Loading) }
+  var goesStatus by remember { mutableStateOf<MapFeedLoadStatus>(MapFeedLoadStatus.Loading) }
+
+  val snapshotUrls = remember(
     forensicState.selectedGibsPreset,
+    forensicState.selectedSatelliteLayer,
     forensicState.selectedGibsDate,
     forensicState.zoomLevel,
+    forensicState.satelliteCacheBuster,
   ) {
-    NasaGibsUrlBuilder.buildWmsSnapshotUrl(
+    NasaGibsUrlBuilder.buildResilientSnapshotUrls(
       centerLat = forensicState.selectedGibsPreset.latitude,
       centerLon = forensicState.selectedGibsPreset.longitude,
       halfSpanDeg = forensicState.selectedGibsPreset.halfSpanDeg,
+      layer = forensicState.selectedSatelliteLayer,
       isoDate = forensicState.selectedGibsDate,
       zoomLevel = forensicState.zoomLevel,
+      cacheBuster = forensicState.satelliteCacheBuster,
     )
+  }
+
+  val goesUrls = remember(forensicState.selectedGoesBand, forensicState.satelliteCacheBuster) {
+    NoaaGoesSatelliteUrlBuilder.buildResilientHawaiiSectorUrls(
+      band = forensicState.selectedGoesBand,
+      cacheBuster = forensicState.satelliteCacheBuster,
+    )
+  }
+  val satAttribution = remember(forensicState.layerAttributions) {
+    forensicState.layerAttributions.firstOrNull { it.domain == OperationalDomain.SATELLITE }
+  }
+  val weatherAttribution = remember(forensicState.layerAttributions) {
+    forensicState.layerAttributions.firstOrNull { it.domain == OperationalDomain.WEATHER }
   }
 
   LazyColumn(
@@ -100,8 +142,8 @@ fun SatFeedScreen(
     item {
       MalamaSubScreenHeroHeader(
         eyebrow = "Pacific Orbital Feed",
-        title = "Satellite & EONET Watch",
-        subtitle = "NASA GIBS VIIRS true-color swaths and live global natural hazard telemetry.",
+        title = "NASA & NOAA Satellite Watch",
+        subtitle = "Live NASA GIBS Earth observation swaths, NOAA GOES-18 Hawaiʻi sector imagery, and EONET hazards.",
         icon = Icons.Filled.SatelliteAlt,
         tone = IslandTone.PACIFIC,
         activeRole = forensicState.activeRole,
@@ -113,9 +155,57 @@ fun SatFeedScreen(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.testTag("sat_feed_nasa_gibs_card"),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("NASA GIBS VIIRS True Color Snapshot", style = MaterialTheme.typography.titleMedium)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(forensicState.selectedSatelliteLayer.label, style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "${forensicState.selectedSatelliteLayer.provider} · ${if (forensicState.selectedGibsDate.isBlank()) "Latest UTC Swath" else forensicState.selectedGibsDate}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+              IconButton(
+                onClick = {
+                  gibsRetryNonce++
+                  onRefreshSatellite()
+                },
+                modifier = Modifier.size(48.dp).testTag("sat_feed_gibs_refresh_button"),
+              ) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh NASA satellite imagery")
+              }
+              OutlinedButton(
+                onClick = onOpenFullScreenMap,
+                modifier = Modifier.testTag("sat_feed_open_map_button"),
+              ) {
+                Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Map")
+              }
+            }
+          }
+
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            SatelliteImageryLayer.entries.forEach { layer ->
+              FilterChip(
+                selected = forensicState.selectedSatelliteLayer == layer,
+                onClick = { onSelectSatelliteLayer(layer) },
+                label = { Text(layer.shortLabel, style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("sat_feed_layer_${layer.id}"),
+              )
+            }
+          }
+
           Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -125,30 +215,280 @@ fun SatFeedScreen(
                 selected = forensicState.selectedGibsPreset.id == preset.id,
                 onClick = { onSelectPreset(preset) },
                 label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("sat_feed_preset_${preset.id}"),
               )
             }
           }
-          OutlinedTextField(
-            value = forensicState.selectedGibsDate,
-            onValueChange = onUpdateDate,
-            label = { Text("UTC Swath Date (YYYY-MM-DD)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
-          AsyncImage(
-            model = snapshotUrl,
-            contentDescription = "NASA GIBS satellite swath for ${forensicState.selectedGibsPreset.label}",
-            contentScale = ContentScale.Crop,
+
+          if (forensicState.selectedSatelliteLayer.supportsDate) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              OutlinedTextField(
+                value = forensicState.selectedGibsDate,
+                onValueChange = onUpdateDate,
+                label = { Text("UTC Date (blank = Latest)") },
+                placeholder = { Text("Latest available UTC swath") },
+                singleLine = true,
+                modifier = Modifier.weight(1f).testTag("sat_feed_date_input"),
+              )
+              OutlinedButton(
+                onClick = onResetDateToLatest,
+                modifier = Modifier.testTag("sat_feed_latest_date_button"),
+              ) {
+                Text("Latest")
+              }
+            }
+          }
+
+          Box(
             modifier = Modifier
               .fillMaxWidth()
-              .height(210.dp)
-              .clip(RoundedCornerShape(12.dp)),
-          )
+              .height(220.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(Color(0xFF0A1622)),
+            contentAlignment = Alignment.Center,
+          ) {
+            ResilientMapAsyncImage(
+              urls = snapshotUrls,
+              contentDescription = "${forensicState.selectedSatelliteLayer.label} swath for ${forensicState.selectedGibsPreset.label}",
+              contentScale = ContentScale.Crop,
+              retryNonce = gibsRetryNonce,
+              onStatusChanged = { gibsStatus = it },
+              modifier = Modifier.fillMaxSize(),
+            )
+            when (val status = gibsStatus) {
+              MapFeedLoadStatus.Loading -> {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(28.dp),
+                  color = Color.White,
+                  strokeWidth = 2.5.dp,
+                )
+              }
+              is MapFeedLoadStatus.Failed -> {
+                Surface(
+                  color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                  shape = RoundedCornerShape(10.dp),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Text(
+                      text = "Feed unavailable (${status.message})",
+                      style = MaterialTheme.typography.labelSmall,
+                      modifier = Modifier.weight(1f, fill = false),
+                    )
+                    TextButton(onClick = { gibsRetryNonce++ }) {
+                      Text("Retry")
+                    }
+                  }
+                }
+              }
+              is MapFeedLoadStatus.Loaded -> {
+                if (status.fallbackTier > 0) {
+                  Surface(
+                    color = Color(0xCC0D1826),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                  ) {
+                    Text(
+                      text = "Auto-fallback imagery active (latest clear swath)",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = Color.White,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                  }
+                }
+              }
+            }
+          }
           Text(
-            text = "Resolution: ${NasaGibsUrlBuilder.pixelExtentForZoom(forensicState.zoomLevel).first}px adaptive LOD",
+            text = "Source: NASA EOSDIS GIBS · Adaptive LOD ${NasaGibsUrlBuilder.pixelExtentForZoom(forensicState.zoomLevel).first}px · Refresh: Daily UTC Swath · Auto-Failover Active",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+        }
+      }
+    }
+
+    item {
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.testTag("sat_feed_noaa_goes_card"),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text("NOAA GOES-18 Hawaiʻi Satellite (7-Band)", style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "${forensicState.selectedGoesBand.label} · ${satAttribution?.sourceAgency ?: "NOAA NESDIS STAR"} (${satAttribution?.refreshFrequency ?: "~10 min"} · ${satAttribution?.reliability?.label ?: "Healthy"})",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            IconButton(
+              onClick = {
+                goesRetryNonce++
+                onRefreshSatellite()
+              },
+              modifier = Modifier.size(48.dp).testTag("sat_feed_goes_refresh_button"),
+            ) {
+              Icon(Icons.Filled.Refresh, contentDescription = "Refresh NOAA GOES-18 Hawaii sector image")
+            }
+          }
+
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.entries.forEach { band ->
+              FilterChip(
+                selected = forensicState.selectedGoesBand == band,
+                onClick = { onSelectGoesBand(band) },
+                label = { Text(band.shortLabel, style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("sat_feed_goes_band_${band.id}"),
+              )
+            }
+          }
+
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(220.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(Color(0xFF06101B)),
+            contentAlignment = Alignment.Center,
+          ) {
+            ResilientMapAsyncImage(
+              urls = goesUrls,
+              contentDescription = "NOAA GOES-18 ${forensicState.selectedGoesBand.label} Hawaii sector satellite map",
+              contentScale = ContentScale.Crop,
+              retryNonce = goesRetryNonce,
+              onStatusChanged = { goesStatus = it },
+              modifier = Modifier.fillMaxSize(),
+            )
+            if (forensicState.selectedGoesBand == NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.CLOUD_MOTION) {
+              Surface(
+                color = Color(0xCC0D1826),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+              ) {
+                Text(
+                  text = "GOES-18 Cloud Motion Loop · Tap Refresh for latest frame",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = Color.White,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+              }
+            }
+            when (val status = goesStatus) {
+              MapFeedLoadStatus.Loading -> {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(28.dp),
+                  color = Color.White,
+                  strokeWidth = 2.5.dp,
+                )
+              }
+              is MapFeedLoadStatus.Failed -> {
+                Surface(
+                  color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                  shape = RoundedCornerShape(10.dp),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Text(
+                      text = "NOAA GOES feed offline",
+                      style = MaterialTheme.typography.labelSmall,
+                    )
+                    TextButton(onClick = { goesRetryNonce++ }) {
+                      Text("Retry")
+                    }
+                  }
+                }
+              }
+              is MapFeedLoadStatus.Loaded -> Unit
+            }
+          }
+          Text(
+            text = "Source: NOAA NESDIS STAR GOES-18 · Visible · IR · Water Vapor · Cloud-Top · Fire Detect · Cloud Motion",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
+    item {
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.testTag("sat_feed_forecast_doppler_card"),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text("NOAA Smart Doppler & Forecast Overlays", style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "Source: ${weatherAttribution?.sourceAgency ?: "National Weather Service"} · ${weatherAttribution?.updatedSummary ?: "Live"} · ${weatherAttribution?.reliability?.label ?: "Healthy"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            OutlinedButton(
+              onClick = onOpenFullScreenMap,
+              modifier = Modifier.testTag("sat_feed_launch_ops_map_button"),
+            ) {
+              Text("View on Map")
+            }
+          }
+          Text("Doppler Products", style = MaterialTheme.typography.labelMedium)
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            DopplerRadarProduct.entries.forEach { prod ->
+              FilterChip(
+                selected = forensicState.selectedDopplerProduct == prod,
+                onClick = { onSelectDopplerProduct(prod) },
+                label = { Text(prod.shortLabel, style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("sat_feed_doppler_${prod.id}"),
+              )
+            }
+          }
+          Text("NOAA Forecast Layers", style = MaterialTheme.typography.labelMedium)
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            WeatherForecastLayer.entries.forEach { layer ->
+              FilterChip(
+                selected = forensicState.selectedForecastLayer == layer,
+                onClick = { onSelectForecastLayer(layer) },
+                label = { Text(layer.shortLabel, style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("sat_feed_forecast_${layer.id}"),
+              )
+            }
+          }
         }
       }
     }
@@ -235,11 +575,41 @@ fun CatalogScreen(
   forensicState: ForensicUiState,
   onSelectDopplerSite: (HawaiiDopplerUrlBuilder.RadarSite) -> Unit,
   onOpenFullScreenMap: () -> Unit,
+  onRefreshDoppler: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
-  val radarUrl = remember(forensicState.selectedDopplerSite) {
-    HawaiiDopplerUrlBuilder.buildWmsRadarUrl(forensicState.selectedDopplerSite)
+  var dopplerRetryNonce by remember { mutableIntStateOf(0) }
+  var dopplerStatus by remember { mutableStateOf<MapFeedLoadStatus>(MapFeedLoadStatus.Loading) }
+
+  // Matched Hawaiʻi Island geographic bounds so NOAA Doppler radar aligns cleanly over NASA Blue Marble base map
+  val hawaiiBounds = remember {
+    com.example.model.ViewportFrustumBounds(
+      minLat = 18.8,
+      maxLat = 20.4,
+      minLon = -156.2,
+      maxLon = -154.6,
+    )
+  }
+  val hawaiiBaseUrls = remember {
+    listOf(
+      NasaGibsUrlBuilder.buildViewportWmsUrl(
+        bounds = hawaiiBounds,
+        width = 768,
+        height = 768,
+        layer = SatelliteImageryLayer.BLUE_MARBLE,
+        isoDate = "",
+      ),
+    )
+  }
+  val radarUrls = remember(forensicState.selectedDopplerSite, forensicState.dopplerCacheBuster) {
+    HawaiiDopplerUrlBuilder.buildResilientViewportRadarUrls(
+      site = forensicState.selectedDopplerSite,
+      bounds = hawaiiBounds,
+      width = 768,
+      height = 768,
+      cacheBuster = forensicState.dopplerCacheBuster,
+    )
   }
 
   LazyColumn(
@@ -263,6 +633,7 @@ fun CatalogScreen(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.testTag("catalog_noaa_doppler_card"),
       ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Row(
@@ -271,10 +642,21 @@ fun CatalogScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text("NOAA / NWS Hawaii Doppler", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = onOpenFullScreenMap) {
-              Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(Modifier.width(4.dp))
-              Text("Map Overlay")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+              IconButton(
+                onClick = {
+                  dopplerRetryNonce++
+                  onRefreshDoppler()
+                },
+                modifier = Modifier.size(48.dp).testTag("catalog_doppler_refresh_button"),
+              ) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh NOAA Hawaii Doppler radar")
+              }
+              Button(onClick = onOpenFullScreenMap) {
+                Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Map Overlay")
+              }
             }
           }
           Row(
@@ -286,18 +668,79 @@ fun CatalogScreen(
                 selected = forensicState.selectedDopplerSite == site,
                 onClick = { onSelectDopplerSite(site) },
                 label = { Text(site.label, style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("catalog_doppler_site_${site.id.lowercase(Locale.US)}"),
               )
             }
           }
-          AsyncImage(
-            model = radarUrl,
-            contentDescription = "NOAA NWS Doppler WMS preview",
-            contentScale = ContentScale.Fit,
+          Box(
             modifier = Modifier
               .fillMaxWidth()
-              .height(180.dp)
-              .clip(RoundedCornerShape(10.dp)),
-          )
+              .height(220.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(Color(0xFF0A1D2E)),
+            contentAlignment = Alignment.Center,
+          ) {
+            ResilientMapAsyncImage(
+              urls = hawaiiBaseUrls,
+              contentDescription = "Hawaiʻi Island satellite base map under Doppler radar",
+              contentScale = ContentScale.FillBounds,
+              alpha = 0.88f,
+              modifier = Modifier.fillMaxSize(),
+            )
+            ResilientMapAsyncImage(
+              urls = radarUrls,
+              contentDescription = "NOAA NWS Doppler WMS preview for ${forensicState.selectedDopplerSite.label}",
+              contentScale = ContentScale.FillBounds,
+              alpha = 0.82f,
+              retryNonce = dopplerRetryNonce,
+              onStatusChanged = { dopplerStatus = it },
+              modifier = Modifier.fillMaxSize(),
+            )
+            when (val status = dopplerStatus) {
+              MapFeedLoadStatus.Loading -> {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(26.dp),
+                  color = Color.White,
+                  strokeWidth = 2.5.dp,
+                )
+              }
+              is MapFeedLoadStatus.Failed -> {
+                Surface(
+                  color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                  shape = RoundedCornerShape(10.dp),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Text("Radar temporarily unavailable", style = MaterialTheme.typography.labelSmall)
+                    TextButton(onClick = { dopplerRetryNonce++ }) {
+                      Text("Retry")
+                    }
+                  }
+                }
+              }
+              is MapFeedLoadStatus.Loaded -> {
+                Surface(
+                  color = Color(0xCC0D1826),
+                  shape = RoundedCornerShape(8.dp),
+                  modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                ) {
+                  Text(
+                    text = if (status.fallbackTier == 0) {
+                      "NOAA Live · ${forensicState.selectedDopplerSite.shortLabel}"
+                    } else {
+                      "NOAA Fallback Radar Active"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -360,7 +803,7 @@ fun ForensicLabScreen(
   var utcStr by remember { mutableStateOf("22.0") }
   var heightStr by remember { mutableStateOf("2.0") }
   var shadowStr by remember { mutableStateOf("0.55") }
-  var elaProbe by remember { mutableStateOf("VeriScope c2pa verified sensor probe buffer 1234567890") }
+  var elaProbe by remember { mutableStateOf("AlohaIsaiah AI c2pa verified sensor probe buffer 1234567890") }
   var minorStr by remember { mutableStateOf("12.0") }
   var majorStr by remember { mutableStateOf("24.0") }
   var standoffStr by remember { mutableStateOf("180.0") }
@@ -892,7 +1335,7 @@ fun IntelHubScreen(
               onDispatchAdvisory(
                 webhookUrl,
                 "",
-                "VeriScope Orchidland Advisory Check",
+                "AlohaIsaiah (AI) Orchidland Advisory Check",
                 dryRun,
               )
             },

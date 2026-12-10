@@ -1,6 +1,6 @@
 {
-  "name": "VeriScope",
-  "description": "Real-time DICM cyber-physical threat dashboard and Orchidland ground operations network analysis app.",
+  "name": "AlohaIsaiah",
+  "description": "AlohaIsaiah (AI) planetary mission-control dashboard uniting live Hawaiʻi geospatial feeds, NASA/NOAA satellite and Doppler radar, community stewardship, and an encrypted vault.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

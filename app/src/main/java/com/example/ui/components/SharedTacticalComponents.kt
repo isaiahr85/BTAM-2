@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +64,7 @@ import com.example.ui.theme.AlertInfo
 import com.example.ui.theme.AlertNormal
 import com.example.ui.theme.AlertWarning
 import com.example.ui.theme.TextScalePreset
+import com.example.ui.theme.ThemePosture
 import com.example.ui.theme.contrastContentColor
 import java.util.Locale
 
@@ -187,7 +190,7 @@ fun FloatingAudioPlayerBar(
           Spacer(Modifier.width(8.dp))
           Column {
             Text(
-              text = audioState.activeTitle.ifBlank { "VeriScope Audio Briefing" },
+              text = audioState.activeTitle.ifBlank { "AlohaIsaiah (AI) Audio Briefing" },
               style = MaterialTheme.typography.labelLarge,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -338,12 +341,45 @@ fun AccessibilitySettingsDialog(
   onUpdateRate: (Float) -> Unit,
   onOpenDisclosures: () -> Unit = {},
   onDismiss: () -> Unit,
+  themePosture: ThemePosture = ThemePosture.WARM_LIGHT,
+  onSelectThemePosture: (ThemePosture) -> Unit = {},
+  reducedMotionEnabled: Boolean = false,
+  onToggleReducedMotion: (Boolean) -> Unit = {},
 ) {
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Accessibility & Tactical Overlay") },
+    title = { Text("AlohaIsaiah (AI) Display & Motion") },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Text("Visual Atmosphere", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          ThemePosture.entries.forEach { posture ->
+            FilterChip(
+              selected = themePosture == posture,
+              onClick = { onSelectThemePosture(posture) },
+              label = { Text(posture.label, style = MaterialTheme.typography.labelSmall) },
+              modifier = Modifier.testTag("a11y_theme_${posture.name.lowercase(Locale.US)}"),
+            )
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text("Reduced Motion", style = MaterialTheme.typography.titleSmall)
+            Text("Pause orbital drift & simplify 3D transitions", style = MaterialTheme.typography.bodySmall)
+          }
+          Switch(
+            checked = reducedMotionEnabled,
+            onCheckedChange = onToggleReducedMotion,
+            modifier = Modifier.testTag("a11y_reduced_motion_switch"),
+          )
+        }
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,

@@ -7,15 +7,49 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
+enum class PlanetaryOrbitalMode(
+  val label: String,
+  val shortLabel: String,
+) {
+  APP_MODULES("App Modules", "Modules"),
+  COMMUNITY_NETWORK("Community Network", "Community"),
+}
+
+enum class SatelliteIconType {
+  MAP,
+  SATELLITE,
+  RADAR,
+  THREATS,
+  FORENSIC_LAB,
+  INTEL_HUB,
+  SECRET_VAULT,
+  SAFETY_REPORT,
+  COMMUNITY_PEOPLE,
+  COMMUNITY_PROJECT,
+  COMMUNITY_REGION,
+}
+
+enum class PlanetaryModuleDestination {
+  FULL_SCREEN_MAP,
+  SAT_FEED,
+  RADAR_CATALOG,
+  THREATS_CONSOLE,
+  FORENSIC_LAB,
+  INTEL_HUB,
+  SECRET_VAULT,
+  ANONYMOUS_SAFETY,
+  COMMAND_SUBTAB,
+}
+
 enum class RoundtableLayer(
   val label: String,
   val shortLabel: String,
   val baseRadius: Float,
   val elevationZ: Float,
 ) {
-  PARTICIPANTS("Participants", "People", 0.52f, 0.20f),
-  INITIATIVES("Initiatives", "Projects", 0.82f, 0.42f),
-  REGIONS("Impact Areas", "Regions", 1.08f, 0.62f),
+  PARTICIPANTS("Participants", "People", 0.56f, 0.22f),
+  INITIATIVES("Initiatives", "Projects", 0.84f, 0.42f),
+  REGIONS("Impact Areas", "Regions", 1.08f, 0.60f),
 }
 
 data class RoundtableNode(
@@ -33,6 +67,19 @@ data class RoundtableNode(
   val locationLabel: String,
   val linkedCommandTab: CommandSubTab,
   val opensFullScreenMap: Boolean = false,
+  val orbitalMode: PlanetaryOrbitalMode = PlanetaryOrbitalMode.COMMUNITY_NETWORK,
+  val iconType: SatelliteIconType = when (layer) {
+    RoundtableLayer.PARTICIPANTS -> SatelliteIconType.COMMUNITY_PEOPLE
+    RoundtableLayer.INITIATIVES -> SatelliteIconType.COMMUNITY_PROJECT
+    RoundtableLayer.REGIONS -> SatelliteIconType.COMMUNITY_REGION
+  },
+  val moduleDestination: PlanetaryModuleDestination = if (opensFullScreenMap) {
+    PlanetaryModuleDestination.FULL_SCREEN_MAP
+  } else {
+    PlanetaryModuleDestination.COMMAND_SUBTAB
+  },
+  val actionLabel: String = if (opensFullScreenMap) "Open Live Geospatial Map" else "Open ${linkedCommandTab.label}",
+  val statusBadge: String = "Active",
 )
 
 data class RoundtableEdge(
@@ -63,7 +110,7 @@ data class RegionalEngagementMetric(
 
 data class RoundtableCameraState(
   val yawDeg: Float = 0f,
-  val pitchDeg: Float = 32f,
+  val pitchDeg: Float = 30f,
   val panX: Float = 0f,
   val panY: Float = 0f,
   val zoom: Float = 1.0f,
@@ -84,6 +131,188 @@ data class ProjectedRoundtableNode(
 )
 
 object Roundtable3dCatalog {
+
+  /**
+   * 8 AlohaIsaiah (AI) Mission-Control App Module Satellites arranged across two crisp orbital rings:
+   * - Inner Core Orbit (4 satellites): Live Map, Satellite Feeds, NOAA Radar, Threat Console
+   * - Outer Intelligence Orbit (4 satellites): Forensic Lab, Intel Hub, Secret Vault, Safety Portal
+   */
+  val appModuleNodes: List<RoundtableNode> = listOf(
+    RoundtableNode(
+      id = "mod_geospatial_map",
+      title = "Live Geospatial Map",
+      shortTitle = "Geo Map",
+      subtitle = "NASA, NOAA Radar & ADS-B Airspace",
+      layer = RoundtableLayer.PARTICIPANTS,
+      angleDeg = -45f,
+      tone = IslandTone.PACIFIC,
+      metricLabel = "Active Layers",
+      metricValue = "NASA + NOAA + ADS-B",
+      storySummary = "Full-viewport Hawaiʻi Island tactical map with pixel-aligned NASA GIBS & GOES-18 satellites, NOAA NEXRAD Doppler radar, live ADS-B traffic, and Gemini GeoOS Copilot.",
+      stewardshipNote = "Supports split-screen comparison, GPS tracking, and offline waypoint routes.",
+      locationLabel = "Orchidland & Hawaiʻi Island",
+      linkedCommandTab = CommandSubTab.AIRSPACE,
+      opensFullScreenMap = true,
+      orbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+      iconType = SatelliteIconType.MAP,
+      moduleDestination = PlanetaryModuleDestination.FULL_SCREEN_MAP,
+      actionLabel = "Launch Full-Screen Map",
+      statusBadge = "Live Feeds",
+    ),
+    RoundtableNode(
+      id = "mod_satellite_feeds",
+      title = "NASA & NOAA Satellites",
+      shortTitle = "Sat Feed",
+      subtitle = "VIIRS, MODIS & GOES-18 Hawaiʻi",
+      layer = RoundtableLayer.PARTICIPANTS,
+      angleDeg = 45f,
+      tone = IslandTone.SAGE,
+      metricLabel = "Orbital Imagery",
+      metricValue = "GIBS + GOES-18",
+      storySummary = "Multi-layer Earth observation combining NASA GIBS VIIRS/MODIS true-color swaths, NOAA GOES-18 Hawaiʻi GeoColor & IR bands, and live NASA EONET hazard events.",
+      stewardshipNote = "Auto-fallback chains keep satellite imagery online across ingest windows.",
+      locationLabel = "Pacific Orbital Sector",
+      linkedCommandTab = CommandSubTab.AIRSPACE,
+      orbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+      iconType = SatelliteIconType.SATELLITE,
+      moduleDestination = PlanetaryModuleDestination.SAT_FEED,
+      actionLabel = "Open Satellite Feeds",
+      statusBadge = "GOES-18 Ready",
+    ),
+    RoundtableNode(
+      id = "mod_doppler_radar",
+      title = "NOAA Doppler & Airspace",
+      shortTitle = "Radar",
+      subtitle = "MRMS, PHMO, PHKM, PHWA & TFRs",
+      layer = RoundtableLayer.PARTICIPANTS,
+      angleDeg = 135f,
+      tone = IslandTone.PACIFIC,
+      metricLabel = "Radar Network",
+      metricValue = "4 NEXRAD Sites",
+      storySummary = "Hawaiʻi precipitation reflectivity and base velocity sweeps layered over Blue Marble terrain alongside FAA TFR advisories and official island webcams.",
+      stewardshipNote = "4-tier resilient WMS failover across NOAA GeoServer, MRMS, and nowCOAST.",
+      locationLabel = "Hawaiʻi Radar Corridor",
+      linkedCommandTab = CommandSubTab.AIRSPACE,
+      orbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+      iconType = SatelliteIconType.RADAR,
+      moduleDestination = PlanetaryModuleDestination.RADAR_CATALOG,
+      actionLabel = "Open Doppler Radar",
+      statusBadge = "4-Tier WMS",
+    ),
+    RoundtableNode(
+      id = "mod_watch_ops",
+      title = "Multi-Agency Watch & Scraper",
+      shortTitle = "Watch Ops",
+      subtitle = "AI Social Scraper & Anti-Terror Watch",
+      layer = RoundtableLayer.PARTICIPANTS,
+      angleDeg = -135f,
+      tone = IslandTone.LEHUA,
+      metricLabel = "Watch Posture",
+      metricValue = "AI + GroundOps",
+      storySummary = "Multi-Agency Situational Awareness Desk fusing live public social scraping, digital traffic & RF anomaly monitoring, Gemini watch briefings, and 4-tier GroundOps failover.",
+      stewardshipNote = "Pairs anonymous zero-PII bystander tips with LoRa/CRDT continuity.",
+      locationLabel = "Multi-Agency Watch Desk",
+      linkedCommandTab = CommandSubTab.WATCH_OPS,
+      orbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+      iconType = SatelliteIconType.THREATS,
+      moduleDestination = PlanetaryModuleDestination.THREATS_CONSOLE,
+      actionLabel = "Open Watch & Scraper Desk",
+      statusBadge = "Live Watch",
+    ),
+    RoundtableNode(
+      id = "mod_forensic_lab",
+      title = "Forensic Verification Lab",
+      shortTitle = "Lab",
+      subtitle = "Chronolocation, ELA & Digital Shield",
+      layer = RoundtableLayer.INITIATIVES,
+      angleDeg = 0f,
+      tone = IslandTone.KOA,
+      metricLabel = "Analysis Engines",
+      metricValue = "Sun · ELA · Ballistic",
+      storySummary = "On-device solar shadow chronolocation, Error Level Analysis (ELA/C2PA) byte-buffer integrity checks, ballistic metrology, and Acoustic/Faraday Digital Shield audits.",
+      stewardshipNote = "Runs deterministically on device with zero external media upload required.",
+      locationLabel = "AI Verification Suite",
+      linkedCommandTab = CommandSubTab.SHIELD,
+      orbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+      iconType = SatelliteIconType.FORENSIC_LAB,
+      moduleDestination = PlanetaryModuleDestination.FORENSIC_LAB,
+      actionLabel = "Open Forensic Lab",
+      statusBadge = "On-Device",
+    ),
+    RoundtableNode(
+      id = "mod_intel_hub",
+      title = "Intel Hub & Casebook",
+      shortTitle = "Intel",
+      subtitle = "Dossiers, STAC Imagery & Webhooks",
+      layer = RoundtableLayer.INITIATIVES,
+      angleDeg = 90f,
+      tone = IslandTone.SAGE,
+      metricLabel = "Case Registry",
+      metricValue = "STAC + Webhooks",
+      storySummary = "Manage Firestore investigative case dossiers, query Sentinel-2 STAC satellite passes, triage social narrative webhooks, and dispatch authenticated advisories.",
+      stewardshipNote = "Pre-wired to pull webhook endpoints and bearer tokens directly from the Secret Vault.",
+      locationLabel = "AI Intelligence Hub",
+      linkedCommandTab = CommandSubTab.OVERVIEW,
+      orbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+      iconType = SatelliteIconType.INTEL_HUB,
+      moduleDestination = PlanetaryModuleDestination.INTEL_HUB,
+      actionLabel = "Open Intel Hub",
+      statusBadge = "STAC Online",
+    ),
+    RoundtableNode(
+      id = "mod_secret_vault",
+      title = "Encrypted Secret Vault",
+      shortTitle = "Vault",
+      subtitle = "AES-256-GCM Hardware Keystore",
+      layer = RoundtableLayer.INITIATIVES,
+      angleDeg = 180f,
+      tone = IslandTone.KOA,
+      metricLabel = "Encryption",
+      metricValue = "AES-256-GCM Local",
+      storySummary = "On-device encrypted credential manager securing webhook bearer tokens, advisory endpoints, anonymous relay URLs, and custom API secrets with zero cloud leakage.",
+      stewardshipNote = "Keys stay bound to Android Keystore; masked reveal and one-tap wipe supported.",
+      locationLabel = "Device Keystore Vault",
+      linkedCommandTab = CommandSubTab.OVERVIEW,
+      orbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+      iconType = SatelliteIconType.SECRET_VAULT,
+      moduleDestination = PlanetaryModuleDestination.SECRET_VAULT,
+      actionLabel = "Open Secret Vault",
+      statusBadge = "Encrypted",
+    ),
+    RoundtableNode(
+      id = "mod_anonymous_safety",
+      title = "Zero-PII Safety Portal",
+      shortTitle = "Safety",
+      subtitle = "Anonymous Bystander Intake & 911",
+      layer = RoundtableLayer.INITIATIVES,
+      angleDeg = -90f,
+      tone = IslandTone.LEHUA,
+      metricLabel = "Privacy Posture",
+      metricValue = "0 Bytes PII",
+      storySummary = "Header-stripped, EXIF-scrubbed anonymous community safety reporting portal enabling confidential two-way care follow-up without accounts or tracking.",
+      stewardshipNote = "Includes instant 911 dial access and Hawaiʻi CARES crisis support links.",
+      locationLabel = "All Hawaiʻi Island",
+      linkedCommandTab = CommandSubTab.COMMUNITY_CARE,
+      orbitalMode = PlanetaryOrbitalMode.APP_MODULES,
+      iconType = SatelliteIconType.SAFETY_REPORT,
+      moduleDestination = PlanetaryModuleDestination.ANONYMOUS_SAFETY,
+      actionLabel = "Open Safety Portal",
+      statusBadge = "Zero-PII",
+    ),
+  )
+
+  val appModuleEdges: List<RoundtableEdge> = listOf(
+    RoundtableEdge("mod_geospatial_map", "mod_satellite_feeds", "Live satellite underlay", 0.96f),
+    RoundtableEdge("mod_geospatial_map", "mod_doppler_radar", "Viewport Doppler overlay", 0.96f),
+    RoundtableEdge("mod_satellite_feeds", "mod_doppler_radar", "Weather & storm sync", 0.88f),
+    RoundtableEdge("mod_geospatial_map", "mod_watch_ops", "Incident geolocation", 0.90f),
+    RoundtableEdge("mod_watch_ops", "mod_intel_hub", "Casebook escalation", 0.94f),
+    RoundtableEdge("mod_watch_ops", "mod_anonymous_safety", "Zero-PII intake triage", 0.92f),
+    RoundtableEdge("mod_intel_hub", "mod_secret_vault", "Vault webhook auth", 0.95f),
+    RoundtableEdge("mod_secret_vault", "mod_anonymous_safety", "Encrypted relay URL", 0.90f),
+    RoundtableEdge("mod_forensic_lab", "mod_satellite_feeds", "Imagery verification", 0.86f),
+    RoundtableEdge("mod_forensic_lab", "mod_intel_hub", "Forensic evidence", 0.88f),
+  )
 
   val nodes: List<RoundtableNode> = listOf(
     // Inner Ring: 6 Collaborative Roundtable Participants (mirroring the 6 seated stewards in the emblem)
@@ -135,18 +364,18 @@ object Roundtable3dCatalog {
     ),
     RoundtableNode(
       id = "part_care_mediator",
-      title = "Community Care Mediator",
-      shortTitle = "Care Mediator",
-      subtitle = "Non-Punitive Early Support",
+      title = "Multi-Agency Watch Liaison",
+      shortTitle = "Watch Liaison",
+      subtitle = "Inter-Agency Watch & Care Handoff",
       layer = RoundtableLayer.PARTICIPANTS,
       angleDeg = 60f,
       tone = IslandTone.SAGE,
-      metricLabel = "Early Referrals",
-      metricValue = "28 Supported",
-      storySummary = "Guides non-punitive Behavioral Threat Assessment & Management (BTAM) pathways that connect distressed individuals with counselors before harm occurs.",
-      stewardshipNote = "Coordinates 24/7 warm handoffs with Hawaiʻi CARES and 988.",
+      metricLabel = "Watch Triage",
+      metricValue = "24/7 Active",
+      storySummary = "Bridges Multi-Agency Watch alerts, digital traffic anomalies, and zero-PII bystander tips with local emergency and community care partners.",
+      stewardshipNote = "Coordinates verified escalations and 24/7 Hawaiʻi CARES / Civil Defense handoffs.",
       locationLabel = "Kona & Waimea",
-      linkedCommandTab = CommandSubTab.BTAM,
+      linkedCommandTab = CommandSubTab.WATCH_OPS,
     ),
     RoundtableNode(
       id = "part_neighbor_steward",
@@ -242,19 +471,19 @@ object Roundtable3dCatalog {
       linkedCommandTab = CommandSubTab.DICM,
     ),
     RoundtableNode(
-      id = "init_btam_shield",
-      title = "Care-First BTAM Prevention",
-      shortTitle = "BTAM Shield",
-      subtitle = "Early Behavioral Support",
+      id = "init_groundops_coop",
+      title = "GroundOps COOP & LoRa Mesh",
+      shortTitle = "GroundOps C2",
+      subtitle = "Offline Failover & CRDT Hubs",
       layer = RoundtableLayer.INITIATIVES,
       angleDeg = 92f,
       tone = IslandTone.SAGE,
-      metricLabel = "Care Pathways",
-      metricValue = "100% Non-Punitive",
-      storySummary = "Structured Section X behavioral threat identification designed to recognize early distress signals and mobilize wraparound family support.",
-      stewardshipNote = "Integrates phase-6 reassessments and Gemini analytical summaries.",
-      locationLabel = "County-Wide Protocol",
-      linkedCommandTab = CommandSubTab.BTAM,
+      metricLabel = "Failover Tiers",
+      metricValue = "4-Tier + LoRa",
+      storySummary = "Offline-first continuity-of-operations stack uniting Local Edge HTTP, GETS/WPS Priority Telecom, 915 MHz Meshtastic LoRa, and Wi-Fi Direct store-and-forward CRDT ledgers.",
+      stewardshipNote = "Auto-engages OLED Tactical HUD in RED/BLACK blackout postures.",
+      locationLabel = "Puna & Big Island FOBs",
+      linkedCommandTab = CommandSubTab.GROUND_OPS,
     ),
     RoundtableNode(
       id = "init_bystander_portal",
@@ -266,10 +495,10 @@ object Roundtable3dCatalog {
       tone = IslandTone.LEHUA,
       metricLabel = "Identity Stored",
       metricValue = "0 Bytes PII",
-      storySummary = "Header-stripped, EXIF-scrubbed anonymous reporting channel allowing any neighbor to alert care teams while preserving full privacy.",
-      stewardshipNote = "Supports passphrase-hashed two-way follow-up without accounts.",
+      storySummary = "Header-stripped, EXIF-scrubbed, 1 km grid-snapped anonymous reporting channel routing safely over HTTPS relay or <200B LoRa packets.",
+      stewardshipNote = "Supports passphrase-hashed two-way Watch Desk follow-up without accounts.",
       locationLabel = "All Hawaiʻi Island",
-      linkedCommandTab = CommandSubTab.BTAM,
+      linkedCommandTab = CommandSubTab.WATCH_OPS,
     ),
 
     // Outer Ring: 5 Geographic Impact Areas across Hawaiʻi Island
@@ -347,7 +576,7 @@ object Roundtable3dCatalog {
       storySummary = "Connects upland educators, ranchers, and families with early-support training, summit weather watches, and inter-district mutual aid.",
       stewardshipNote = "20.0234°N, 155.6728°W · 52 active stewards",
       locationLabel = "Waimea & Hawi",
-      linkedCommandTab = CommandSubTab.BTAM,
+      linkedCommandTab = CommandSubTab.WATCH_OPS,
     ),
   )
 
@@ -359,7 +588,7 @@ object Roundtable3dCatalog {
     RoundtableEdge("part_kupuna_kane", "init_coastal_watch", "Shares upland observations", 0.85f),
     RoundtableEdge("part_field_mapper", "init_coastal_watch", "Streams Doppler & ADS-B", 0.98f),
     RoundtableEdge("part_field_mapper", "init_orchidland_dicm", "Maps mesh bridge nodes", 0.92f),
-    RoundtableEdge("part_care_mediator", "init_btam_shield", "Leads care-first BTAM", 0.96f),
+    RoundtableEdge("part_care_mediator", "init_groundops_coop", "Coordinates COOP failover", 0.96f),
     RoundtableEdge("part_care_mediator", "init_bystander_portal", "Triages anonymous tips", 0.88f),
     RoundtableEdge("part_neighbor_steward", "init_bystander_portal", "Promotes zero-PII intake", 0.94f),
     RoundtableEdge("part_neighbor_steward", "init_care_circles", "Hosts coastal dialogues", 0.86f),
@@ -375,9 +604,9 @@ object Roundtable3dCatalog {
     RoundtableEdge("init_coastal_watch", "reg_kau_volcano", "USGS volcano & airspace", 0.90f),
     RoundtableEdge("init_orchidland_dicm", "reg_puna_orchidland", "18 mesh resilience nodes", 0.97f),
     RoundtableEdge("init_orchidland_dicm", "reg_kau_volcano", "Upland relay corridor", 0.82f),
-    RoundtableEdge("init_btam_shield", "reg_kona_coast", "West Hawaiʻi care team", 0.93f),
-    RoundtableEdge("init_btam_shield", "reg_waimea_kohala", "School early-support", 0.87f),
-    RoundtableEdge("init_bystander_portal", "reg_kona_coast", "Anonymous care access", 0.85f),
+    RoundtableEdge("init_groundops_coop", "reg_kona_coast", "West Hawaiʻi COOP relay", 0.93f),
+    RoundtableEdge("init_groundops_coop", "reg_waimea_kohala", "Upland FOB continuity", 0.87f),
+    RoundtableEdge("init_bystander_portal", "reg_kona_coast", "Anonymous watch access", 0.85f),
     RoundtableEdge("init_bystander_portal", "reg_puna_orchidland", "Rural private reporting", 0.88f),
     // Cross-participant collaboration ring around the koa table
     RoundtableEdge("part_kupuna_wahine", "part_kupuna_kane", "Elder council", 0.72f),
@@ -445,7 +674,7 @@ object Roundtable3dCatalog {
       activeCircles = 3,
       stewardsCount = 78,
       engagementRatio = 0.91f,
-      focusHighlight = "BTAM early-support & student navigators",
+      focusHighlight = "Multi-Agency Watch & student navigators",
       linkedNodeId = "reg_kona_coast",
     ),
     RegionalEngagementMetric(
@@ -468,11 +697,25 @@ object Roundtable3dCatalog {
     ),
   )
 
-  fun findNodeById(id: String?): RoundtableNode? = nodes.firstOrNull { it.id == id }
+  fun nodesForMode(mode: PlanetaryOrbitalMode): List<RoundtableNode> = when (mode) {
+    PlanetaryOrbitalMode.APP_MODULES -> appModuleNodes
+    PlanetaryOrbitalMode.COMMUNITY_NETWORK -> nodes
+  }
+
+  fun edgesForMode(mode: PlanetaryOrbitalMode): List<RoundtableEdge> = when (mode) {
+    PlanetaryOrbitalMode.APP_MODULES -> appModuleEdges
+    PlanetaryOrbitalMode.COMMUNITY_NETWORK -> edges
+  }
+
+  fun findNodeById(id: String?): RoundtableNode? {
+    if (id == null) return null
+    return appModuleNodes.firstOrNull { it.id == id } ?: nodes.firstOrNull { it.id == id }
+  }
 
   fun connectedEdgesFor(nodeId: String?): List<RoundtableEdge> {
     if (nodeId == null) return emptyList()
-    return edges.filter { it.fromId == nodeId || it.toId == nodeId }
+    val pool = if (appModuleNodes.any { it.id == nodeId }) appModuleEdges else edges
+    return pool.filter { it.fromId == nodeId || it.toId == nodeId }
   }
 
   fun connectedNodeIds(nodeId: String?): Set<String> {

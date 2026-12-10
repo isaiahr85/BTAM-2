@@ -148,7 +148,7 @@ object OrchidlandDicmData {
     StrategicFrameworkItem("SWOT", "Strength / Vulnerability", "Dense canopy + 49–52% unbuilt lots hinder visual pursuit; tight neighborhood easements create predictable ingress funnels."),
     StrategicFrameworkItem("PESTLE", "Environmental & Legal", "ROD quarantine (Haw. Code R. § 4-72-13), lava zone geology, and Hawaiʻi privacy precedent dictate non-invasive passive monitoring."),
     StrategicFrameworkItem("Mitigation OKR", "Objective K1", "Reduce cross-cluster network reachability >65% by isolating the highest-betweenness bridge node rather than chasing noisy leaf bots."),
-    StrategicFrameworkItem("NIST CSF + JTC", "Detect -> Respond -> Recover", "Corroborate anomalies in VeriScope Casebook before dispatching field inspection or issuing community advisories."),
+    StrategicFrameworkItem("NIST CSF + JTC", "Detect -> Respond -> Recover", "Corroborate anomalies in AlohaIsaiah (AI) Casebook before dispatching field inspection or issuing community advisories."),
   )
 
   val snaNodes = listOf(

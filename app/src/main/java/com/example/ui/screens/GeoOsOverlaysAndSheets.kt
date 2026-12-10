@@ -53,7 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ai.CopilotUiState
 import com.example.ai.GeoOsCopilotResponse
-import com.example.btam.ConvergencePoint
+import com.example.watch.WatchConvergencePoint
 import com.example.model.AirspaceAltitudeBand
 import com.example.model.BaseMapLayerType
 import com.example.model.GeoOsReferenceCatalog
@@ -62,6 +62,7 @@ import com.example.model.LayerCategory
 import com.example.model.LodResolutionTier
 import com.example.model.TemporalFilterWindow
 import com.example.network.HawaiiDopplerUrlBuilder
+import com.example.network.SatelliteImageryLayer
 import com.example.security.VaultOperationStatus
 import com.example.tools.GeofenceAlertState
 import com.example.tools.GeofenceAlertStatus
@@ -145,7 +146,7 @@ fun DrawScope.drawTerrainHeatmapAndObstacles(
 fun DrawScope.drawMissionAndGeofenceLayers(
   activeLayers: Set<GeospatialLayerType>,
   geofenceAlerts: List<GeofenceAlertStatus>,
-  btamConvergences: List<ConvergencePoint>,
+  watchConvergences: List<WatchConvergencePoint>,
   project: (Double, Double) -> Offset,
   isInFrustum: (Offset, Float) -> Boolean,
   pxPerDeg: Float,
@@ -202,9 +203,9 @@ fun DrawScope.drawMissionAndGeofenceLayers(
     drawCircle(Color.White, radius = 6f, center = pt, style = Stroke(width = 1.2f))
   }
 
-  // 4. BTAM Section X Spatiotemporal Convergence Points
-  btamConvergences.forEach { cp ->
-    val pt = project(cp.centerLatitude, cp.centerLongitude)
+  // 4. Multi-Agency Watch Spatiotemporal Convergence Points
+  watchConvergences.forEach { cp ->
+    val pt = project(cp.latitude, cp.longitude)
     if (!isInFrustum(pt, 180f)) return@forEach
     drawCircle(Color(0xFFE040FB).copy(alpha = 0.24f), radius = 22f, center = pt)
     drawCircle(Color(0xFFE040FB), radius = 22f, center = pt, style = Stroke(width = 2.4f))
@@ -230,6 +231,8 @@ fun GeoOsControlDrawerDialog(
   onSaveVault: () -> Unit,
   onRestoreVault: () -> Unit,
   onDismiss: () -> Unit,
+  selectedSatelliteLayer: SatelliteImageryLayer = SatelliteImageryLayer.VIIRS_SNPP,
+  onSelectSatelliteLayer: (SatelliteImageryLayer) -> Unit = {},
   selectedDopplerSite: HawaiiDopplerUrlBuilder.RadarSite = HawaiiDopplerUrlBuilder.RadarSite.MRMS_HAWAII,
   dopplerOpacity: Float = 0.62f,
   adsbTrackCount: Int = 0,
@@ -258,6 +261,18 @@ fun GeoOsControlDrawerDialog(
               onClick = { onSelectBaseLayer(base) },
               label = { Text(base.shortLabel, style = MaterialTheme.typography.labelSmall) },
               modifier = Modifier.testTag("base_layer_${base.name.lowercase(Locale.US)}"),
+            )
+          }
+        }
+
+        Text("Satellite Source (NASA GIBS / NOAA GOES-18)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          SatelliteImageryLayer.entries.forEach { sat ->
+            FilterChip(
+              selected = selectedSatelliteLayer == sat,
+              onClick = { onSelectSatelliteLayer(sat) },
+              label = { Text(sat.shortLabel, style = MaterialTheme.typography.labelSmall) },
+              modifier = Modifier.testTag("drawer_sat_layer_${sat.id}"),
             )
           }
         }

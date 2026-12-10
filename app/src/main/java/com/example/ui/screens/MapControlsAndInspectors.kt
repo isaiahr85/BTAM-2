@@ -79,6 +79,8 @@ import com.example.model.BaseMapLayerType
 import com.example.model.GeospatialLayerType
 import com.example.model.MapVisualPalette
 import com.example.network.HawaiiDopplerUrlBuilder
+import com.example.network.SatelliteImageryLayer
+import com.example.ui.components.MapFeedLoadStatus
 import com.example.ui.theme.AlertCritical
 import com.example.ui.theme.AlertNormal
 import com.example.ui.theme.AlertWarning
@@ -376,11 +378,19 @@ fun MapBottomLayerDockCluster(
   onCenterOnTrack: (AdsbTrack) -> Unit,
   onDismissSelectedTrack: () -> Unit,
   onOpenAllLayersDrawer: () -> Unit,
+  selectedSatelliteLayer: SatelliteImageryLayer = SatelliteImageryLayer.VIIRS_SNPP,
+  satelliteFeedStatus: MapFeedLoadStatus = MapFeedLoadStatus.Loading,
+  dopplerFeedStatus: MapFeedLoadStatus = MapFeedLoadStatus.Loading,
+  onSelectSatelliteLayer: (SatelliteImageryLayer) -> Unit = {},
+  onRefreshSatellite: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
+  val satelliteActive = baseLayer == BaseMapLayerType.SATELLITE_IMAGERY ||
+    GeospatialLayerType.SATELLITE_GIBS in activeLayers
   val dopplerActive = GeospatialLayerType.DOPPLER_RADAR in activeLayers
   val adsbActive = GeospatialLayerType.ADSB_TRAFFIC in activeLayers
   var showFeedControls by remember { mutableStateOf(true) }
+  var showSatellitePicker by remember { mutableStateOf(!dopplerActive && !adsbActive) }
 
   Column(
     modifier = modifier
@@ -405,9 +415,9 @@ fun MapBottomLayerDockCluster(
       }
     }
 
-    // 2. Inline Doppler Radar & Live Air Traffic Control Pill
+    // 2. Inline Satellite, Doppler Radar & Live Air Traffic Control Pill
     AnimatedVisibility(
-      visible = (dopplerActive || adsbActive) && selectedTrack == null,
+      visible = (satelliteActive || dopplerActive || adsbActive) && selectedTrack == null,
       enter = fadeIn() + expandVertically(),
       exit = fadeOut() + shrinkVertically(),
     ) {
@@ -424,7 +434,7 @@ fun MapBottomLayerDockCluster(
           modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          // Header strip showing live ADS-B & Doppler summary + collapse toggle
+          // Header strip showing live Satellite, Doppler & ADS-B summary + collapse toggle
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -438,11 +448,16 @@ fun MapBottomLayerDockCluster(
                 .clickable { showFeedControls = !showFeedControls }
                 .padding(vertical = 2.dp),
             ) {
+              val anyFailed = (satelliteActive && satelliteFeedStatus is MapFeedLoadStatus.Failed) ||
+                (dopplerActive && dopplerFeedStatus is MapFeedLoadStatus.Failed) ||
+                (adsbActive && adsbStatusNote?.contains("offline", ignoreCase = true) == true)
+              val anyLoading = isLoadingAdsb ||
+                (satelliteActive && satelliteFeedStatus is MapFeedLoadStatus.Loading) ||
+                (dopplerActive && dopplerFeedStatus is MapFeedLoadStatus.Loading)
               val statusDotColor = when {
-                isLoadingAdsb -> AlertWarning
-                adsbActive && adsbLastUpdatedEpochMs != null -> AlertNormal
-                adsbActive && adsbStatusNote?.contains("offline", ignoreCase = true) == true -> AlertCritical
-                else -> palette.legendAccent
+                anyFailed -> AlertCritical
+                anyLoading -> AlertWarning
+                else -> AlertNormal
               }
               Box(
                 modifier = Modifier
@@ -451,7 +466,22 @@ fun MapBottomLayerDockCluster(
                   .background(statusDotColor),
               )
               val summaryParts = buildList {
-                if (dopplerActive) add("NOAA ${selectedDopplerSite.shortLabel} ${(dopplerOpacity * 100).toInt()}%")
+                if (satelliteActive) {
+                  val satTag = when (val st = satelliteFeedStatus) {
+                    is MapFeedLoadStatus.Loading -> "…"
+                    is MapFeedLoadStatus.Loaded -> if (st.fallbackTier > 0) " (Fallback)" else ""
+                    is MapFeedLoadStatus.Failed -> " (Retry)"
+                  }
+                  add("${selectedSatelliteLayer.shortLabel}$satTag")
+                }
+                if (dopplerActive) {
+                  val radTag = when (val st = dopplerFeedStatus) {
+                    is MapFeedLoadStatus.Loading -> "…"
+                    is MapFeedLoadStatus.Loaded -> if (st.fallbackTier > 0) " (Alt)" else ""
+                    is MapFeedLoadStatus.Failed -> " (Offline)"
+                  }
+                  add("NOAA ${selectedDopplerSite.shortLabel} ${(dopplerOpacity * 100).toInt()}%$radTag")
+                }
                 if (adsbActive) {
                   val timeTag = adsbLastUpdatedEpochMs?.let { formatShortTime(it) }
                   val airLabel = if (timeTag != null) "ADS-B $adsbTrackCount ($timeTag)" else "ADS-B $adsbTrackCount"
@@ -463,23 +493,104 @@ fun MapBottomLayerDockCluster(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = palette.hudInk,
+                maxLines = 1,
               )
             }
-            Text(
-              text = if (showFeedControls) "Hide" else "Controls",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.SemiBold,
-              color = palette.legendAccent,
-              modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { showFeedControls = !showFeedControls }
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .testTag("map_feed_controls_toggle"),
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              if (satelliteActive) {
+                Text(
+                  text = if (showSatellitePicker) "Sat ▴" else "Sat ▾",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = palette.legendAccent,
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                      showFeedControls = true
+                      showSatellitePicker = !showSatellitePicker
+                    }
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .testTag("map_sat_source_toggle"),
+                )
+              }
+              Text(
+                text = if (showFeedControls) "Hide" else "Controls",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.legendAccent,
+                modifier = Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable { showFeedControls = !showFeedControls }
+                  .padding(horizontal = 8.dp, vertical = 4.dp)
+                  .testTag("map_feed_controls_toggle"),
+              )
+            }
           }
 
           AnimatedVisibility(visible = showFeedControls) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              if (satelliteActive && showSatellitePicker) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("map_satellite_controls_panel"),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .weight(1f)
+                      .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    SatelliteImageryLayer.entries.forEach { satLayer ->
+                      FilterChip(
+                        selected = satLayer == selectedSatelliteLayer,
+                        onClick = { onSelectSatelliteLayer(satLayer) },
+                        label = {
+                          Text(
+                            text = satLayer.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                          )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                          selectedContainerColor = palette.legendAccent,
+                          selectedLabelColor = palette.canvasBackground,
+                        ),
+                        modifier = Modifier.testTag("map_sat_layer_${satLayer.id}"),
+                      )
+                    }
+                  }
+                  IconButton(
+                    onClick = onRefreshSatellite,
+                    modifier = Modifier
+                      .size(48.dp)
+                      .testTag("map_satellite_refresh_button"),
+                  ) {
+                    if (satelliteFeedStatus is MapFeedLoadStatus.Loading) {
+                      CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = palette.legendAccent,
+                      )
+                    } else {
+                      Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Refresh satellite imagery layer",
+                        tint = palette.legendAccent,
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
+                  }
+                }
+                if (dopplerActive || adsbActive) {
+                  HorizontalDivider(color = palette.legendAccent.copy(alpha = 0.22f))
+                }
+              }
+
               if (dopplerActive) {
                 Column(
                   modifier = Modifier.testTag("map_doppler_controls_panel"),

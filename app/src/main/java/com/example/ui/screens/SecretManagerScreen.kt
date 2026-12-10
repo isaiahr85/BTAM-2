@@ -322,7 +322,7 @@ fun SecretManagerScreen(
         item(key = "prewired_header") {
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-              text = "Pre-Wired VeriScope Credentials",
+              text = "Pre-Wired AlohaIsaiah (AI) Credentials",
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
             )
