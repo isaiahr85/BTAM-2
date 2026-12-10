@@ -68,15 +68,24 @@ import com.example.bystander.NonInformationCollectionPolicy
 import com.example.bystander.ZeroCollectionBystanderPayload
 import com.example.bystander.ZeroCollectionSanitizer
 import com.example.bystander.toZeroCollectionWatchSummary
+import com.example.model.AggregateSystemHealth
 import com.example.model.BigIslandDistrict
 import com.example.model.DopplerRadarProduct
+import com.example.model.HawaiiNexradSite
 import com.example.model.HdotOverlayCategory
+import com.example.model.NexradProductCode
+import com.example.model.NexradRelativeTimeStep
 import com.example.model.NwsAlertCategory
+import com.example.model.OperationalDomain
+import com.example.model.ProviderHealthStatus
+import com.example.model.ProviderHealthTelemetry
 import com.example.model.WeatherAutomationRuleId
 import com.example.model.WeatherForecastLayer
 import com.example.model.WebhookPipelineStage
 import com.example.network.HawaiiEmergencyManagementCatalog
+import com.example.network.HawaiiNexradTileEngine
 import com.example.network.HdotGoAkamaiRepository
+import com.example.network.NoaaSatelliteMapsImageServerBuilder
 import com.example.network.NwsHawaiiAlertsRepository
 import com.example.network.WeatherForecastUrlBuilder
 import com.example.security.PreWiredSecretSlot
@@ -782,7 +791,7 @@ class VeriScopeEngineUnitTest {
   @Test
   fun `startup disclosures catalog covers all apis and webhooks with unique ids and legal disclaimers`() {
     val all = StartupDisclosuresCatalog.allIntegrations
-    assertEquals(29, all.size)
+    assertEquals(34, all.size)
 
     val uniqueIds = all.map { it.id }.toSet()
     assertEquals("Every API and webhook must have a unique ID", all.size, uniqueIds.size)
@@ -801,6 +810,11 @@ class VeriScopeEngineUnitTest {
       "OPENSEAMAP-SEAMARKS",
       "NWS-ALERTS-HI",
       "HDOT-HIGIS-TRANSPORT",
+      "NOAA-SATELLITEMAPS-24H",
+      "IEM-NEXRAD-RIDGE-4SITE",
+      "NWS-RADAR-STATION-API",
+      "HAWAII-COUNTY-GIS-CD",
+      "FEMA-OPENFEMA-HI",
       "bystanderSubmitReport",
       "bystanderFetchReplies",
       "bystanderPostReply",
@@ -990,14 +1004,15 @@ class VeriScopeEngineUnitTest {
     assertTrue(correlations.any { it.district == BigIslandDistrict.HILO || it.district == BigIslandDistrict.PUNA })
     assertTrue(correlations.any { it.title.contains("Wind", ignoreCase = true) || it.title.contains("Flood", ignoreCase = true) })
 
-    // 4. Expanded 7-band GOES-18 + Doppler Products + NOAA Forecast WMS URL builders
-    assertEquals(7, NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.entries.size)
+    // 4. Expanded 9-band GOES-18 + Doppler Products + NOAA Forecast WMS URL builders
+    assertEquals(9, NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.entries.size)
     val fireChain = NoaaGoesSatelliteUrlBuilder.buildResilientHawaiiSectorUrls(
       band = NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.FIRE_DETECTION,
       cacheBuster = 99L,
     )
-    assertTrue(fireChain.size >= 3)
+    assertTrue(fireChain.size >= 4)
     assertTrue(fireChain.first().contains("/FireTemperature/"))
+    assertTrue(fireChain.any { it.contains("GOES19") })
 
     val bounds = ViewportFrustumBounds(19.1, 20.2, -156.1, -154.8)
     val rainUrls = WeatherForecastUrlBuilder.buildDopplerProductUrls(
@@ -1017,5 +1032,228 @@ class VeriScopeEngineUnitTest {
     // 5. New pre-wired Secret Vault slots exist
     assertTrue(PreWiredSecretSlot.WEATHER_WEBHOOK_RELAY_URL.requiresHttpsUrl)
     assertFalse(PreWiredSecretSlot.GOOGLE_MAPS_API_KEY.requiresHttpsUrl)
+    assertFalse(PreWiredSecretSlot.ADSB_EXCHANGE_API_KEY.requiresHttpsUrl)
+  }
+
+  @Test
+  fun `official hawaii 4-site nexrad iem ridge urls, noaa merged 24h imageserver, and aggregate api health work cleanly`() {
+    // 1. Official 4 Hawaii WSR-88D sites ordered in Big Island priority z-order
+    assertEquals(
+      listOf("PHWA", "PHKM", "PHMO", "PHKI"),
+      HawaiiNexradSite.allOrdered.map { it.icao },
+    )
+
+    // 2. Official IEM RIDGE TMS tile URL pattern (latest `0` and relative-time `m15m`)
+    val liveTile = HawaiiNexradTileEngine.buildIemRidgeTileUrl(
+      site = HawaiiNexradSite.PHWA,
+      product = NexradProductCode.N0B,
+      timeStep = NexradRelativeTimeStep.LATEST,
+      z = 8,
+      x = 17,
+      y = 113,
+    )
+    assertEquals(
+      "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::PHWA-N0B-0/8/17/113.png",
+      liveTile,
+    )
+    val histTile = HawaiiNexradTileEngine.buildIemRidgeTileUrl(
+      site = HawaiiNexradSite.PHKM,
+      product = NexradProductCode.N0U,
+      timeStep = NexradRelativeTimeStep.M15,
+      z = 8,
+      x = 17,
+      y = 113,
+    )
+    assertEquals(
+      "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::PHKM-N0U-m15m/8/17/113.png",
+      histTile,
+    )
+
+    // 3. Web Mercator slippy tile projection for Big Island (z=8)
+    val (tx, ty) = HawaiiNexradTileEngine.latLonToWebMercatorTile(19.55, -155.02, 8)
+    assertTrue("Big Island tile X at z=8 should be around 17", tx in 16..19)
+    assertTrue("Big Island tile Y at z=8 should be around 113", ty in 110..116)
+
+    val bounds = ViewportFrustumBounds(18.8, 20.4, -156.2, -154.6)
+    val ridgeWms = HawaiiNexradTileEngine.buildViewportIemRidgeWmsUrl(
+      site = HawaiiNexradSite.PHWA,
+      product = NexradProductCode.N0B,
+      bounds = bounds,
+      timeStep = NexradRelativeTimeStep.M10,
+    )
+    assertTrue(ridgeWms.contains("mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/ridge.cgi"))
+    assertTrue(ridgeWms.contains("sector=HWA"))
+    assertTrue(ridgeWms.contains("prod=N0B"))
+    assertTrue(ridgeWms.contains("_rel=m10m"))
+
+    // 4. NOAA Satellite Maps MERGEDGC_Last_24hr ImageServer exportImage with time window
+    val nowMs = 1_765_200_000_000L
+    val mergedLive = NoaaSatelliteMapsImageServerBuilder.buildMergedGeoColorExportUrl(
+      bounds = bounds,
+      minutesAgo = 0,
+      nowEpochMs = nowMs,
+    )
+    assertTrue(mergedLive.contains("satellitemaps.nesdis.noaa.gov/arcgis/rest/services/MERGEDGC_Last_24hr/ImageServer/exportImage"))
+    assertFalse(mergedLive.contains("&time="))
+
+    val mergedHist = NoaaSatelliteMapsImageServerBuilder.buildMergedGeoColorExportUrl(
+      bounds = bounds,
+      minutesAgo = 180,
+      nowEpochMs = nowMs,
+    )
+    assertTrue(mergedHist.contains("&time="))
+    assertTrue(NoaaSatelliteMapsImageServerBuilder.buildGoes19FailoverUrl("AirMass").contains("GOES19/ABI/FD/AirMass/"))
+    assertTrue(NoaaSatelliteMapsImageServerBuilder.buildGibsWmtsCapabilitiesUrl().contains("gibs.earthdata.nasa.gov/wmts/epsg4326/best/wmts.cgi"))
+
+    // 5. Aggregate System Health computation
+    val providers = listOf(
+      ProviderHealthTelemetry("NOAA-STAR", "GOES-18", OperationalDomain.SATELLITE, ProviderHealthStatus.OPERATIONAL, healthScore = 98),
+      ProviderHealthTelemetry("IEM-RIDGE", "NEXRAD", OperationalDomain.WEATHER, ProviderHealthStatus.DEGRADED, healthScore = 72),
+    )
+    val agg = AggregateSystemHealth.compute(providers)
+    assertEquals(85, agg.overallScore)
+    assertEquals(ProviderHealthStatus.DEGRADED, agg.status)
+    assertEquals(1, agg.operationalCount)
+    assertEquals(1, agg.degradedCount)
+    assertEquals(0, agg.outageCount)
+  }
+
+  @Test
+  fun `bugfix regressions verify goes band viewport routing, http edge masking, and null-safe watch convergence`() {
+    // 1. SecretVaultValidator.maskSecret preserves http:// for local 12V Edge Hub URLs
+    assertEquals(
+      "http://192.168.40.10/••••",
+      SecretVaultValidator.maskSecret("http://192.168.40.10:8443/api/v1/sync", isUrl = true),
+    )
+    assertEquals(
+      "https://ainaloa-hub.local/••••",
+      SecretVaultValidator.maskSecret("https://ainaloa-hub.local:8443/api/v1/sync", isUrl = true),
+    )
+
+    // 2. NasaGibsUrlBuilder passes explicit goesBand into live GOES-West WMS URLs
+    val bounds = ViewportFrustumBounds(19.0, 20.3, -156.1, -154.8)
+    val wvUrls = NasaGibsUrlBuilder.buildResilientViewportUrls(
+      bounds = bounds,
+      layer = SatelliteImageryLayer.NOAA_GOES_WEST_VIS,
+      goesBand = NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.WATER_VAPOR_09,
+    )
+    assertTrue("Expected GOES-West Water Vapor WMS endpoint", wvUrls.first().contains("west_wv.cgi"))
+    assertTrue("Expected GOES-West Water Vapor WMS layer", wvUrls.first().contains("LAYERS=goes_west_wv"))
+
+    // 3. AiSocialScraperEngine.extractConvergencePoints handles mixed null/non-null coordinates cleanly
+    val anchored = com.example.watch.AiSocialScraperEngine.classifySignal(
+      sourcePlatform = "TestFeed",
+      channelLabel = "Puna",
+      text = "Hwy 130 power substation outage and suspicious drone near Orchidland",
+      timestampMs = 1_765_200_000_000L,
+      idHint = "reg-1",
+    )
+    val unanchored = anchored.copy(id = "reg-2", latitude = null, longitude = null)
+    val points = com.example.watch.AiSocialScraperEngine.extractConvergencePoints(listOf(anchored, unanchored))
+    assertEquals(1, points.size)
+    assertEquals(anchored.latitude, points.first().latitude)
+    assertEquals(anchored.longitude, points.first().longitude)
+  }
+
+  @Test
+  fun `quad pane reducer enforces independent pan zoom and layers, sync lock propagation, and lazy authority verifier`() {
+    val initial = com.example.model.QuadPanePresets.defaultMap()
+    val ulInit = com.example.model.QuadPaneStateReducer.stateFor(initial, com.example.model.OperationalQuadPane.TRANSPORTATION_UL)
+    val urInit = com.example.model.QuadPaneStateReducer.stateFor(initial, com.example.model.OperationalQuadPane.AVIATION_UR)
+    val llInit = com.example.model.QuadPaneStateReducer.stateFor(initial, com.example.model.OperationalQuadPane.SATELLITE_LL)
+    val lrInit = com.example.model.QuadPaneStateReducer.stateFor(initial, com.example.model.OperationalQuadPane.WEATHER_LR)
+
+    // 1. Domain presets give each quadrant its tailored base layer & overlays
+    assertEquals(com.example.model.BaseMapLayerType.OPEN_STREET_MAP, ulInit.baseLayer)
+    assertEquals(com.example.model.BaseMapLayerType.AERONAUTICAL_CHART, urInit.baseLayer)
+    assertEquals(com.example.model.BaseMapLayerType.SATELLITE_IMAGERY, llInit.baseLayer)
+    assertEquals(com.example.model.BaseMapLayerType.TERRAIN_DEM, lrInit.baseLayer)
+    assertTrue(ulInit.trafficEnabled)
+    assertFalse(llInit.trafficEnabled)
+    assertTrue(lrInit.showNwsAlerts)
+
+    // 2. Independent pan & zoom updates ONLY target quadrant when Sync Lock is OFF
+    val zoomedUl = com.example.model.QuadPaneStateReducer.zoomPane(
+      states = initial,
+      pane = com.example.model.OperationalQuadPane.TRANSPORTATION_UL,
+      deltaZoom = 1.5f,
+      syncLocked = false,
+    )
+    assertEquals(
+      ulInit.zoomLevel + 1.5f,
+      com.example.model.QuadPaneStateReducer.stateFor(zoomedUl, com.example.model.OperationalQuadPane.TRANSPORTATION_UL).zoomLevel,
+      0.001f,
+    )
+    assertEquals(
+      lrInit.zoomLevel,
+      com.example.model.QuadPaneStateReducer.stateFor(zoomedUl, com.example.model.OperationalQuadPane.WEATHER_LR).zoomLevel,
+      0.001f,
+    )
+
+    // 3. Per-pane layer toggle affects ONLY target quadrant
+    val layeredLl = com.example.model.QuadPaneStateReducer.toggleLayer(
+      states = zoomedUl,
+      pane = com.example.model.OperationalQuadPane.SATELLITE_LL,
+      layer = com.example.model.GeospatialLayerType.DOPPLER_RADAR,
+    )
+    assertTrue(
+      com.example.model.GeospatialLayerType.DOPPLER_RADAR in
+        com.example.model.QuadPaneStateReducer.stateFor(layeredLl, com.example.model.OperationalQuadPane.SATELLITE_LL).activeLayers,
+    )
+    assertFalse(
+      com.example.model.GeospatialLayerType.DOPPLER_RADAR in
+        com.example.model.QuadPaneStateReducer.stateFor(layeredLl, com.example.model.OperationalQuadPane.AVIATION_UR).activeLayers,
+    )
+
+    // 4. Sync Lock ON propagates camera across all 4 panes while preserving independent layers & base maps
+    val synced = com.example.model.QuadPaneStateReducer.updateViewport(
+      states = layeredLl,
+      pane = com.example.model.OperationalQuadPane.AVIATION_UR,
+      lat = 19.7241,
+      lon = -155.0868,
+      zoom = 13.0f,
+      rotation = 45f,
+      syncLocked = true,
+    )
+    com.example.model.OperationalQuadPane.entries.forEach { pane ->
+      val st = com.example.model.QuadPaneStateReducer.stateFor(synced, pane)
+      assertEquals(19.7241, st.centerLat, 0.0001)
+      assertEquals(-155.0868, st.centerLon, 0.0001)
+      assertEquals(13.0f, st.zoomLevel, 0.001f)
+      assertEquals(45f, st.rotationDeg, 0.001f)
+    }
+    assertEquals(
+      com.example.model.BaseMapLayerType.OPEN_STREET_MAP,
+      com.example.model.QuadPaneStateReducer.stateFor(synced, com.example.model.OperationalQuadPane.TRANSPORTATION_UL).baseLayer,
+    )
+    assertEquals(
+      com.example.model.BaseMapLayerType.SATELLITE_IMAGERY,
+      com.example.model.QuadPaneStateReducer.stateFor(synced, com.example.model.OperationalQuadPane.SATELLITE_LL).baseLayer,
+    )
+
+    // 5. Reset single pane restores only that pane; resetAllPanes restores all four
+    val resetOne = com.example.model.QuadPaneStateReducer.resetPane(synced, com.example.model.OperationalQuadPane.SATELLITE_LL)
+    assertEquals(
+      llInit.zoomLevel,
+      com.example.model.QuadPaneStateReducer.stateFor(resetOne, com.example.model.OperationalQuadPane.SATELLITE_LL).zoomLevel,
+      0.001f,
+    )
+    assertEquals(
+      13.0f,
+      com.example.model.QuadPaneStateReducer.stateFor(resetOne, com.example.model.OperationalQuadPane.AVIATION_UR).zoomLevel,
+      0.001f,
+    )
+
+    // 6. Lazy AuthorityVerifier signs and verifies COOP authority tokens cleanly on first use
+    val verifier = AuthorityVerifier()
+    val token = verifier.signAuthorityToken(
+      targetPostureCode = OpsPosture.GREEN.ordinal,
+      authorityCode = CommandAuthority.COUNTY_CENTRALIZED.code,
+      sequenceNum = 1L,
+      designatedLeadCallsign = "HCCD-LEAD",
+      activeFobSite = HubSite.ORCHIDLAND_40TH_FOB,
+      reason = "All clear",
+    )
+    assertTrue(verifier.verify(token))
   }
 }

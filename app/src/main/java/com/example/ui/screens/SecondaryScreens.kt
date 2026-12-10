@@ -43,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -66,13 +67,17 @@ import com.example.data.OrchidlandDicmData
 import com.example.model.CaseDossierRecord
 import com.example.model.CaseStatus
 import com.example.model.DopplerRadarProduct
+import com.example.model.HawaiiNexradSite
+import com.example.model.NexradProductCode
 import com.example.model.OperationalDomain
 import com.example.model.ThreatSector
+import com.example.model.ViewportFrustumBounds
 import com.example.model.WeatherForecastLayer
 import com.example.network.GibsPreset
 import com.example.network.HawaiiDopplerUrlBuilder
 import com.example.network.NasaGibsUrlBuilder
 import com.example.network.NoaaGoesSatelliteUrlBuilder
+import com.example.network.NoaaSatelliteMapsImageServerBuilder
 import com.example.network.SatelliteImageryLayer
 import com.example.ui.CasesUiState
 import com.example.ui.ForensicUiState
@@ -81,6 +86,7 @@ import com.example.ui.components.MalamaSubScreenHeroHeader
 import com.example.ui.components.MapFeedLoadStatus
 import com.example.ui.components.ResilientMapAsyncImage
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun SatFeedScreen(
@@ -96,6 +102,9 @@ fun SatFeedScreen(
   onOpenFullScreenMap: () -> Unit = {},
   onSelectDopplerProduct: (DopplerRadarProduct) -> Unit = {},
   onSelectForecastLayer: (WeatherForecastLayer) -> Unit = {},
+  onSetUseMerged24h: (Boolean) -> Unit = {},
+  onSetMerged24hMinutesAgo: (Int) -> Unit = {},
+  onSelectNexradProduct: (NexradProductCode) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var gibsRetryNonce by remember { mutableIntStateOf(0) }
@@ -134,9 +143,11 @@ fun SatFeedScreen(
     forensicState.layerAttributions.firstOrNull { it.domain == OperationalDomain.WEATHER }
   }
 
+  val adaptiveLayout = com.example.ui.theme.LocalAdaptiveLayout.current
+
   LazyColumn(
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(horizontal = adaptiveLayout.contentHorizontalPadding, vertical = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
     modifier = modifier.fillMaxSize().testTag("sat_feed_screen"),
   ) {
     item {
@@ -150,13 +161,17 @@ fun SatFeedScreen(
       )
     }
     item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier.testTag("sat_feed_nasa_gibs_card"),
-      ) {
+      com.example.ui.theme.AdaptiveTwoPaneLayout(
+        spacing = 14.dp,
+        modifier = if (adaptiveLayout.isExpanded) Modifier.testTag("sat_feed_tablet_two_pane") else Modifier,
+        left = {
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier.testTag("sat_feed_nasa_gibs_card"),
+          ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -313,16 +328,15 @@ fun SatFeedScreen(
           )
         }
       }
-    }
-
-    item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier.testTag("sat_feed_noaa_goes_card"),
-      ) {
+        },
+        right = {
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier.testTag("sat_feed_noaa_goes_card"),
+          ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -330,9 +344,9 @@ fun SatFeedScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Column(modifier = Modifier.weight(1f)) {
-              Text("NOAA GOES-18 Hawaiʻi Satellite (7-Band)", style = MaterialTheme.typography.titleMedium)
+              Text("NOAA GOES-18 Hawaiʻi Satellite (9-Band · GOES-West)", style = MaterialTheme.typography.titleMedium)
               Text(
-                text = "${forensicState.selectedGoesBand.label} · ${satAttribution?.sourceAgency ?: "NOAA NESDIS STAR"} (${satAttribution?.refreshFrequency ?: "~10 min"} · ${satAttribution?.reliability?.label ?: "Healthy"})",
+                text = "${forensicState.selectedGoesBand.label} · ${satAttribution?.sourceAgency ?: "NOAA NESDIS STAR"} (${satAttribution?.refreshFrequency ?: "5–10 min"} · Failover: GOES-19 / GIBS)",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
               )
@@ -424,22 +438,56 @@ fun SatFeedScreen(
             }
           }
           Text(
-            text = "Source: NOAA NESDIS STAR GOES-18 · Visible · IR · Water Vapor · Cloud-Top · Fire Detect · Cloud Motion",
+            text = "Source: NOAA / NESDIS / STAR · Satellite: GOES-18 (GOES-West) · Bands: GeoColor, Visible, IR, WV, AirMass RGB, GLM+Geo, Fire, Cloud-Top, Motion · Failover: GOES-19 / NASA GIBS",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
+        },
+      )
     }
 
     item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = Modifier.testTag("sat_feed_forecast_doppler_card"),
-      ) {
+      val merged24hBounds = remember(forensicState.selectedGibsPreset) {
+        val p = forensicState.selectedGibsPreset
+        val span = p.halfSpanDeg.coerceAtLeast(1.8)
+        ViewportFrustumBounds(
+          minLat = (p.latitude - span).coerceAtLeast(17.5),
+          maxLat = (p.latitude + span).coerceAtMost(23.5),
+          minLon = (p.longitude - span).coerceAtLeast(-162.0),
+          maxLon = (p.longitude + span).coerceAtMost(-153.5),
+        )
+      }
+      val merged24hUrls = remember(merged24hBounds, forensicState.mergedSatMinutesAgo, forensicState.satelliteCacheBuster) {
+        listOf(
+          NoaaSatelliteMapsImageServerBuilder.buildMergedGeoColorExportUrl(
+            bounds = merged24hBounds,
+            width = 800,
+            height = 520,
+            minutesAgo = forensicState.mergedSatMinutesAgo,
+          ),
+          NoaaSatelliteMapsImageServerBuilder.buildGoes18StarLatestUrl("GEOCOLOR"),
+        )
+      }
+      val hrsAgo = forensicState.mergedSatMinutesAgo / 60
+      val remMin = forensicState.mergedSatMinutesAgo % 60
+      val offsetText = if (forensicState.mergedSatMinutesAgo == 0) {
+        "Live Latest (0m)"
+      } else {
+        String.format(Locale.US, "-%dh %02dm ago", hrsAgo, remMin)
+      }
+
+      com.example.ui.theme.AdaptiveTwoPaneLayout(
+        spacing = 14.dp,
+        left = {
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier.testTag("sat_feed_merged_24h_card"),
+          ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -447,9 +495,71 @@ fun SatFeedScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Column(modifier = Modifier.weight(1f)) {
-              Text("NOAA Smart Doppler & Forecast Overlays", style = MaterialTheme.typography.titleMedium)
+              Text("NOAA 24-Hour Merged GeoColor (ImageServer)", style = MaterialTheme.typography.titleMedium)
               Text(
-                text = "Source: ${weatherAttribution?.sourceAgency ?: "National Weather Service"} · ${weatherAttribution?.updatedSummary ?: "Live"} · ${weatherAttribution?.reliability?.label ?: "Healthy"}",
+                text = "MERGEDGC_Last_24hr · Time Offset: $offsetText",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            Switch(
+              checked = forensicState.useMerged24hSatellite,
+              onCheckedChange = onSetUseMerged24h,
+              modifier = Modifier.testTag("sat_feed_merged_24h_toggle"),
+            )
+          }
+
+          Slider(
+            value = forensicState.mergedSatMinutesAgo.toFloat(),
+            onValueChange = { raw ->
+              val snapped = ((raw / 15f).roundToInt() * 15).coerceIn(0, 24 * 60)
+              onSetMerged24hMinutesAgo(snapped)
+            },
+            valueRange = 0f..(24 * 60).toFloat(),
+            modifier = Modifier.testTag("sat_feed_merged_24h_slider"),
+          )
+
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(190.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(Color(0xFF06101B)),
+            contentAlignment = Alignment.Center,
+          ) {
+            ResilientMapAsyncImage(
+              urls = merged24hUrls,
+              contentDescription = "NOAA MERGEDGC_Last_24hr rolling satellite export at $offsetText",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.fillMaxSize(),
+            )
+          }
+          Text(
+            text = "Source: NOAA Satellite Maps ArcGIS REST (MERGEDGC_Last_24hr) · Refresh: 10–15 min · Toggle ON to sync 24h scrub onto live map.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+        },
+        right = {
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier.testTag("sat_feed_forecast_doppler_card"),
+          ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Hawaiʻi 4-Site NEXRAD & Forecast Overlays", style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "Sites: ${HawaiiNexradSite.allOrdered.joinToString(" · ") { it.icao }} · ${weatherAttribution?.sourceAgency ?: "NWS / IEM RIDGE"}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
               )
@@ -459,6 +569,20 @@ fun SatFeedScreen(
               modifier = Modifier.testTag("sat_feed_launch_ops_map_button"),
             ) {
               Text("View on Map")
+            }
+          }
+          Text("IEM RIDGE Level-III NEXRAD Products", style = MaterialTheme.typography.labelMedium)
+          Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            NexradProductCode.entries.forEach { prod ->
+              FilterChip(
+                selected = forensicState.nexradState.selectedProduct == prod,
+                onClick = { onSelectNexradProduct(prod) },
+                label = { Text(prod.shortLabel, style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("sat_feed_nexrad_${prod.code.lowercase(Locale.US)}"),
+              )
             }
           }
           Text("Doppler Products", style = MaterialTheme.typography.labelMedium)
@@ -491,6 +615,8 @@ fun SatFeedScreen(
           }
         }
       }
+        },
+      )
     }
 
     item {
@@ -519,7 +645,7 @@ fun SatFeedScreen(
       item {
         Card(
           shape = RoundedCornerShape(16.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
           Text(
@@ -530,42 +656,52 @@ fun SatFeedScreen(
         }
       }
     } else {
-      items(forensicState.eonetEvents, key = { it.id }) { event ->
-        Card(
-          shape = RoundedCornerShape(16.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+      item {
+        com.example.ui.theme.AdaptiveCardGrid(
+          items = forensicState.eonetEvents,
+          columns = adaptiveLayout.gridColumnCount,
+          horizontalSpacing = 12.dp,
+          verticalSpacing = 12.dp,
+        ) { event ->
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
           ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-              Text(event.title, style = MaterialTheme.typography.titleSmall)
-              Text(
-                text = "${event.category} · ${String.format(Locale.US, "%.2f, %.2f", event.latitude, event.longitude)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-              )
-            }
-            OutlinedButton(
-              onClick = {
-                onPromoteEonetToCase(
-                  event.title,
-                  event.latitude,
-                  event.longitude,
-                  "Promoted from NASA EONET (${event.category}) ${event.dateIso}",
-                )
-              },
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text("To Case")
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(event.title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                  text = "${event.category} · ${String.format(Locale.US, "%.2f, %.2f", event.latitude, event.longitude)}",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.secondary,
+                )
+              }
+              OutlinedButton(
+                onClick = {
+                  onPromoteEonetToCase(
+                    event.title,
+                    event.latitude,
+                    event.longitude,
+                    "Promoted from NASA EONET (${event.category}) ${event.dateIso}",
+                  )
+                },
+              ) {
+                Text("To Case")
+              }
             }
           }
         }
       }
+          }
+        },
+      )
     }
   }
 }
@@ -612,9 +748,11 @@ fun CatalogScreen(
     )
   }
 
+  val catalogLayout = com.example.ui.theme.LocalAdaptiveLayout.current
+
   LazyColumn(
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(horizontal = catalogLayout.contentHorizontalPadding, vertical = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
     modifier = modifier.fillMaxSize().testTag("catalog_screen"),
   ) {
     item {
@@ -745,47 +883,57 @@ fun CatalogScreen(
       }
     }
 
-    items(forensicState.webcams, key = { it.id }) { cam ->
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(cam.name, style = MaterialTheme.typography.titleSmall)
-              Text(
-                "${cam.provider} · ${cam.elevationFeet} ft",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-              )
-            }
-            IconButton(
-              onClick = {
-                runCatching {
-                  context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(cam.portalUrl)))
-                }
-              },
+    item {
+      com.example.ui.theme.AdaptiveCardGrid(
+        items = forensicState.webcams,
+        columns = catalogLayout.gridColumnCount,
+        horizontalSpacing = 12.dp,
+        verticalSpacing = 12.dp,
+      ) { cam ->
+        Card(
+          shape = RoundedCornerShape(16.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Icon(Icons.Filled.OpenInBrowser, contentDescription = "Open ${cam.name} portal")
+              Column(modifier = Modifier.weight(1f)) {
+                Text(cam.name, style = MaterialTheme.typography.titleSmall)
+                Text(
+                  "${cam.provider} · ${cam.elevationFeet} ft",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.secondary,
+                )
+              }
+              IconButton(
+                onClick = {
+                  runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(cam.portalUrl)))
+                  }
+                },
+              ) {
+                Icon(Icons.Filled.OpenInBrowser, contentDescription = "Open ${cam.name} portal")
+              }
             }
+            AsyncImage(
+              model = cam.imageUrl,
+              contentDescription = "Live still camera image from ${cam.name}",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(160.dp)
+                .clip(RoundedCornerShape(10.dp)),
+            )
           }
-          AsyncImage(
-            model = cam.imageUrl,
-            contentDescription = "Live still camera image from ${cam.name}",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(160.dp)
-              .clip(RoundedCornerShape(10.dp)),
-          )
         }
       }
+          }
+        },
+      )
     }
   }
 }
@@ -808,9 +956,11 @@ fun ForensicLabScreen(
   var majorStr by remember { mutableStateOf("24.0") }
   var standoffStr by remember { mutableStateOf("180.0") }
 
+  val labLayout = com.example.ui.theme.LocalAdaptiveLayout.current
+
   LazyColumn(
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(horizontal = labLayout.contentHorizontalPadding, vertical = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
     modifier = modifier.fillMaxSize().testTag("forensic_lab_screen"),
   ) {
     item {
@@ -858,11 +1008,15 @@ fun ForensicLabScreen(
       }
     }
     item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      ) {
+      com.example.ui.theme.AdaptiveTwoPaneLayout(
+        spacing = 14.dp,
+        modifier = if (labLayout.isExpanded) Modifier.testTag("forensic_lab_tablet_two_pane") else Modifier,
+        left = {
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+          ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.Science, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -929,39 +1083,37 @@ fun ForensicLabScreen(
           )
         }
       }
-    }
+        },
+        right = {
+          Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Card(
+              shape = RoundedCornerShape(16.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+              Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Error Level Analysis (ELA) & C2PA Audit", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                  value = elaProbe,
+                  onValueChange = { elaProbe = it },
+                  label = { Text("Byte Probe / JUMBF Header String") },
+                  modifier = Modifier.fillMaxWidth(),
+                )
+                Button(onClick = { onRunEla(elaProbe) }) { Text("Run ELA + C2PA Check") }
+                val ela = forensicState.elaResult
+                Text(
+                  text = "${ela.verdict} (Mean Δ=${String.format(Locale.US, "%.2f", ela.meanResidual)}, C2PA=${ela.c2paPresent})",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.secondary,
+                )
+              }
+            }
 
-    item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("Error Level Analysis (ELA) & C2PA Audit", style = MaterialTheme.typography.titleMedium)
-          OutlinedTextField(
-            value = elaProbe,
-            onValueChange = { elaProbe = it },
-            label = { Text("Byte Probe / JUMBF Header String") },
-            modifier = Modifier.fillMaxWidth(),
-          )
-          Button(onClick = { onRunEla(elaProbe) }) { Text("Run ELA + C2PA Check") }
-          val ela = forensicState.elaResult
-          Text(
-            text = "${ela.verdict} (Mean Δ=${String.format(Locale.US, "%.2f", ela.meanResidual)}, C2PA=${ela.c2paPresent})",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.secondary,
-          )
-        }
-      }
-    }
-
-    item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      ) {
+            Card(
+              shape = RoundedCornerShape(16.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("Ballistic Impact Metrology", style = MaterialTheme.typography.titleMedium)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1041,10 +1193,11 @@ fun IntelHubScreen(
   var dryRun by remember { mutableStateOf(true) }
 
   val cases = (casesState as? CasesUiState.Success)?.cases.orEmpty()
+  val intelLayout = com.example.ui.theme.LocalAdaptiveLayout.current
 
   LazyColumn(
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(horizontal = intelLayout.contentHorizontalPadding, vertical = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
     modifier = modifier.fillMaxSize().testTag("intel_hub_screen"),
   ) {
     item {
@@ -1058,117 +1211,121 @@ fun IntelHubScreen(
       )
     }
 
-    // 1. Firestore Casebook Creation
     item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-      ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("Firestore Corroborated Casebook", style = MaterialTheme.typography.titleMedium)
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-              value = caseNumber,
-              onValueChange = { caseNumber = it },
-              label = { Text("Case #") },
-              singleLine = true,
-              modifier = Modifier.weight(0.42f),
-            )
-            OutlinedTextField(
-              value = caseTitle,
-              onValueChange = { caseTitle = it },
-              label = { Text("Case Title") },
-              singleLine = true,
-              modifier = Modifier.weight(0.58f).testTag("case_title_input"),
-            )
-          }
-          OutlinedTextField(
-            value = caseNotes,
-            onValueChange = { caseNotes = it },
-            label = { Text("Corroboration Notes") },
-            modifier = Modifier.fillMaxWidth(),
-          )
-          Button(
-            onClick = {
-              onCreateCase(
-                caseNumber,
-                caseTitle,
-                ThreatSector.GOVERNANCE,
-                OrchidlandDicmData.ORCHIDLAND_LAT,
-                OrchidlandDicmData.ORCHIDLAND_LON,
-                caseNotes,
-              )
-              caseTitle = ""
-              caseNotes = ""
-            },
-            enabled = caseTitle.trim().length >= 3 && caseNumber.trim().length >= 3,
-            modifier = Modifier.testTag("create_case_button"),
-          ) {
-            Icon(Icons.Filled.AddTask, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("File Case Dossier")
-          }
-        }
-      }
-    }
-
-    if (cases.isEmpty()) {
-      item {
-        Card(
-          shape = RoundedCornerShape(16.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-          Text(
-            text = "No cases in Firestore Casebook yet. File a case above, log a Community Care request, or promote an EONET / STAC observation.",
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(16.dp),
-          )
-        }
-      }
-    } else {
-      items(cases, key = { it.id }) { dossier ->
-        Card(
-          shape = RoundedCornerShape(16.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
+      com.example.ui.theme.AdaptiveTwoPaneLayout(
+        spacing = 16.dp,
+        modifier = if (intelLayout.isExpanded) Modifier.testTag("intel_hub_tablet_two_pane") else Modifier,
+        left = {
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 1. Firestore Casebook Creation
+            Card(
+              shape = RoundedCornerShape(16.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+              elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             ) {
-              Text("${dossier.caseNumber} · ${dossier.title}", style = MaterialTheme.typography.titleSmall)
-              IconButton(onClick = { onDeleteCase(dossier.id) }) {
-                Icon(Icons.Filled.Delete, contentDescription = "Delete case ${dossier.caseNumber}")
+              Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Firestore Corroborated Casebook", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedTextField(
+                    value = caseNumber,
+                    onValueChange = { caseNumber = it },
+                    label = { Text("Case #") },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.42f),
+                  )
+                  OutlinedTextField(
+                    value = caseTitle,
+                    onValueChange = { caseTitle = it },
+                    label = { Text("Case Title") },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.58f).testTag("case_title_input"),
+                  )
+                }
+                OutlinedTextField(
+                  value = caseNotes,
+                  onValueChange = { caseNotes = it },
+                  label = { Text("Corroboration Notes") },
+                  modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                  onClick = {
+                    onCreateCase(
+                      caseNumber,
+                      caseTitle,
+                      ThreatSector.GOVERNANCE,
+                      OrchidlandDicmData.ORCHIDLAND_LAT,
+                      OrchidlandDicmData.ORCHIDLAND_LON,
+                      caseNotes,
+                    )
+                    caseTitle = ""
+                    caseNotes = ""
+                  },
+                  enabled = caseTitle.trim().length >= 3 && caseNumber.trim().length >= 3,
+                  modifier = Modifier.testTag("create_case_button"),
+                ) {
+                  Icon(Icons.Filled.AddTask, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(Modifier.width(6.dp))
+                  Text("File Case Dossier")
+                }
               }
             }
-            Text(
-              text = "${dossier.statusEnum().label} · ${String.format(Locale.US, "%.4f, %.4f", dossier.latitude, dossier.longitude)}",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.primary,
-            )
-            dossier.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (dossier.statusEnum() != CaseStatus.ARCHIVED) {
-              OutlinedButton(onClick = { onAdvanceCase(dossier) }) {
-                Text(if (dossier.statusEnum() == CaseStatus.OPEN) "Corroborate" else "Archive Case")
+
+            if (cases.isEmpty()) {
+              Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+              ) {
+                Text(
+                  text = "No cases in Firestore Casebook yet. File a case above, log a Community Care request, or promote an EONET / STAC observation.",
+                  style = MaterialTheme.typography.bodyMedium,
+                  modifier = Modifier.padding(16.dp),
+                )
+              }
+            } else {
+              cases.forEach { dossier ->
+                Card(
+                  shape = RoundedCornerShape(16.dp),
+                  colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                  border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                  Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      Text("${dossier.caseNumber} · ${dossier.title}", style = MaterialTheme.typography.titleSmall)
+                      IconButton(onClick = { onDeleteCase(dossier.id) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete case ${dossier.caseNumber}")
+                      }
+                    }
+                    Text(
+                      text = "${dossier.statusEnum().label} · ${String.format(Locale.US, "%.4f, %.4f", dossier.latitude, dossier.longitude)}",
+                      style = MaterialTheme.typography.labelMedium,
+                      color = MaterialTheme.colorScheme.secondary,
+                    )
+                    dossier.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    if (dossier.statusEnum() != CaseStatus.ARCHIVED) {
+                      OutlinedButton(onClick = { onAdvanceCase(dossier) }) {
+                        Text(if (dossier.statusEnum() == CaseStatus.OPEN) "Corroborate" else "Archive Case")
+                      }
+                    }
+                  }
+                }
               }
             }
           }
-        }
-      }
-    }
-
-    // 2. AI Vector / STAC Extraction
-    item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      ) {
+        },
+        right = {
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 2. AI Vector / STAC Extraction
+            Card(
+              shape = RoundedCornerShape(16.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1214,15 +1371,13 @@ fun IntelHubScreen(
           }
         }
       }
-    }
 
-    // 3. Narrative Ops Webhook Ingest & Dry-Run Dispatch
-    item {
-      Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      ) {
+            // 3. Narrative Ops Webhook Ingest & Dry-Run Dispatch
+            Card(
+              shape = RoundedCornerShape(16.dp),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("Narrative Ops (Facebook / Telegram Webhook)", style = MaterialTheme.typography.titleMedium)
           OutlinedTextField(

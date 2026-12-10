@@ -113,14 +113,17 @@ data class SignedAuthorityToken(
 class AuthorityVerifier(
   trustedKeyPair: KeyPair? = null,
 ) {
-  private val keyPair: KeyPair = trustedKeyPair ?: generateSigningKeyPair()
-  val algorithmName: String = if (keyPair.public.algorithm.equals("Ed25519", ignoreCase = true) ||
-    keyPair.public.algorithm.equals("EdDSA", ignoreCase = true)
-  ) {
-    "Ed25519"
-  } else {
-    "SHA256withECDSA"
+  private val keyPair: KeyPair by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    trustedKeyPair ?: generateSigningKeyPair()
   }
+  val algorithmName: String
+    get() = if (keyPair.public.algorithm.equals("Ed25519", ignoreCase = true) ||
+      keyPair.public.algorithm.equals("EdDSA", ignoreCase = true)
+    ) {
+      "Ed25519"
+    } else {
+      "SHA256withECDSA"
+    }
 
   val trustedPublicKey: PublicKey get() = keyPair.public
 

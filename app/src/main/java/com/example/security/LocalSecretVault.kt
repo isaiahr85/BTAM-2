@@ -9,6 +9,7 @@ import java.net.InetAddress
 import java.net.URI
 import java.security.KeyStore
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -82,6 +83,14 @@ enum class PreWiredSecretSlot(
     category = SecretCategory.RELAY,
     requiresHttpsUrl = false,
     placeholderHint = "http://192.168.40.10:8443 or https://ainaloa-hub.local:8443",
+  ),
+  ADSB_EXCHANGE_API_KEY(
+    slotKey = "ADSB_EXCHANGE_API_KEY",
+    displayTitle = "Optional ADS-B Exchange API Key",
+    description = "Optional authorized commercial ADS-B Exchange failover key (OpenSky public feed works without it).",
+    category = SecretCategory.API_KEY,
+    requiresHttpsUrl = false,
+    placeholderHint = "Optional ADS-B Exchange key for multi-provider failover",
   ),
 }
 
@@ -171,9 +180,11 @@ object SecretVaultValidator {
     val trimmed = value.trim()
     if (trimmed.isEmpty()) return "••••••••"
     if (isUrl) {
-      val host = runCatching { URI(trimmed).host }.getOrNull()
+      val parsed = runCatching { URI(trimmed) }.getOrNull()
+      val host = parsed?.host
       if (!host.isNullOrBlank()) {
-        return "https://$host/••••"
+        val scheme = parsed.scheme?.lowercase(Locale.US)?.takeIf { it == "http" || it == "https" } ?: "https"
+        return "$scheme://$host/••••"
       }
     }
     return if (trimmed.length <= 6) {

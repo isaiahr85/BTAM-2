@@ -5,15 +5,15 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="file" path="veriscope_secrets_vault.enc" />
+        <exclude domain="file" path=".veriscope_secrets_local.key" />
+        <exclude domain="file" path="geoos_vault.enc" />
+        <exclude domain="file" path=".geoos_local_aes.key" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="veriscope_secrets_vault.enc" />
+        <exclude domain="file" path=".veriscope_secrets_local.key" />
+        <exclude domain="file" path="geoos_vault.enc" />
+        <exclude domain="file" path=".geoos_local_aes.key" />
     </device-transfer>
-    -->
 </data-extraction-rules>

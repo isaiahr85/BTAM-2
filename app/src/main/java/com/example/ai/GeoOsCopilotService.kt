@@ -230,7 +230,7 @@ class GeoOsCopilotService {
     operatorPrompt: String,
     mapContextJson: String,
     onProgress: (String, Int) -> Unit,
-  ): Result<GeoOsCopilotResponse> = runCatching {
+  ): Result<GeoOsCopilotResponse> = try {
     val fullPrompt = """
       OPERATOR COMMAND:
       $operatorPrompt
@@ -245,7 +245,11 @@ class GeoOsCopilotService {
       prompt = fullPrompt,
       onProgress = onProgress,
     )
-    parseCopilotResponse(rawJson, modelName)
+    Result.success(parseCopilotResponse(rawJson, modelName))
+  } catch (ce: CancellationException) {
+    throw ce
+  } catch (err: Throwable) {
+    Result.failure(err)
   }
 
   suspend fun runMultiAgencyWatchBriefing(
@@ -253,7 +257,7 @@ class GeoOsCopilotService {
     scrapedItems: List<ScrapedSocialItem>,
     trafficAnomalies: List<DigitalTrafficAnomaly>,
     onProgress: (String, Int) -> Unit,
-  ): Result<Pair<GeminiWatchBriefing, String>> = runCatching {
+  ): Result<Pair<GeminiWatchBriefing, String>> = try {
     val snapshotJson = buildWatchContextJson(coopPostureLabel, scrapedItems, trafficAnomalies)
     val prompt = """
       Analyze this live Hawaiʻi Island Multi-Agency Situational Awareness snapshot combining scraped social feeds, zero-collection bystander reports, digital/roadway traffic monitors, and COOP posture.
@@ -269,7 +273,11 @@ class GeoOsCopilotService {
       prompt = prompt,
       onProgress = onProgress,
     )
-    parseWatchBriefing(rawJson) to modelName
+    Result.success(parseWatchBriefing(rawJson) to modelName)
+  } catch (ce: CancellationException) {
+    throw ce
+  } catch (err: Throwable) {
+    Result.failure(err)
   }
 
   internal fun buildWatchContextJson(

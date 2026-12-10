@@ -18,4 +18,15 @@
     <string name="startup_notice_accept_cta">I Understand — Launch AlohaIsaiah (AI)</string>
     <string name="open_disclosures_cta">Legal Notice &amp; API / Webhook Registry</string>
     <string name="ai_initializing_message">Initializing AlohaIsaiah (AI) Mission Control…</string>
+    <string name="quad_sync_locked_label">Sync Lock</string>
+    <string name="quad_independent_label">Independent</string>
+    <string name="quad_reset_all_label">Reset 4 Panes</string>
+    <string name="quad_sync_others_here_label">Sync Others Here</string>
+    <string name="quad_reset_pane_label">Reset Preset</string>
+    <string name="quad_pane_layers_close">Done</string>
+    <string name="orbital_rail_section_label">ORBITAL COMMAND</string>
+    <string name="orbital_rail_launch_map_cta">Launch Tactical Map</string>
+    <string name="tablet_dock_title">Tactical Inspector</string>
+    <string name="tablet_dock_collapse_cd">Collapse tablet inspector dock</string>
+    <string name="tablet_dock_expand_cd">Expand tablet inspector dock</string>
 </resources>

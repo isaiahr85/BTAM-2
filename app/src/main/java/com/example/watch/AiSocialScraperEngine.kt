@@ -400,13 +400,15 @@ object AiSocialScraperEngine {
    */
   fun extractConvergencePoints(items: List<ScrapedSocialItem>): List<WatchConvergencePoint> {
     val anchored = items.filter { it.latitude != null && it.longitude != null && it.riskScore >= 40 }
-    return anchored.groupBy { "${it.latitude},${it.longitude}" }.entries.mapIndexed { idx, (_, group) ->
-      val top = group.maxBy { it.riskScore }
+    return anchored.groupBy { "${it.latitude},${it.longitude}" }.entries.mapIndexedNotNull { idx, (_, group) ->
+      val top = group.maxByOrNull { it.riskScore } ?: return@mapIndexedNotNull null
+      val lat = top.latitude ?: return@mapIndexedNotNull null
+      val lon = top.longitude ?: return@mapIndexedNotNull null
       WatchConvergencePoint(
         id = "wconv-$idx",
         label = "${top.watchCategory.label} (${group.size})",
-        latitude = top.latitude!!,
-        longitude = top.longitude!!,
+        latitude = lat,
+        longitude = lon,
         category = top.watchCategory,
         signalCount = group.size,
         summary = top.headline,

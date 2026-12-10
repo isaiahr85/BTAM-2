@@ -119,59 +119,61 @@ class MainActivity : FragmentActivity() {
         textScalePreset = forensicState.textScalePreset,
         forceOledTactical = forensicState.coopState.posture.autoEngagesOledTactical,
       ) {
-        when {
-          !forensicState.preferencesLoaded -> {
-            AlohaIsaiahInitializationSplash()
-          }
-          !forensicState.startupDisclosureAccepted -> {
-            StartupDisclosureScreen(
-              isReviewOnly = false,
-              onAccept = { forensicViewModel.acceptStartupDisclosure() },
-            )
-          }
-          showDisclosureReview -> {
-            StartupDisclosureScreen(
-              isReviewOnly = true,
-              onDismissReview = { showDisclosureReview = false },
-            )
-          }
-          showAnonymousBystanderScreen -> {
-            AnonymousBystanderScreen(
-              gateway = AnonymousBystanderProvider.gateway,
-              onCallEmergencyServices = {
-                runCatching {
-                  startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:911")))
-                }
-              },
-              onExitWithoutSaving = { showAnonymousBystanderScreen = false },
-            )
-          }
-          else -> {
-            val activeUser = currentUser
-            if (activeUser == null) {
-              AuthScreen(
-                activeRole = forensicState.activeRole,
-                onSelectRole = { forensicViewModel.selectActiveRole(it) },
-                initialStatusMessage = authNotice,
-                onOpenAnonymousBystanderReport = { showAnonymousBystanderScreen = true },
-                onOpenDisclosures = { showDisclosureReview = true },
-                onSignedInSuccess = {
-                  currentUser = Firebase.auth.currentUser
+        com.example.ui.theme.AdaptiveLayoutProvider {
+          when {
+            !forensicState.preferencesLoaded -> {
+              AlohaIsaiahInitializationSplash()
+            }
+            !forensicState.startupDisclosureAccepted -> {
+              StartupDisclosureScreen(
+                isReviewOnly = false,
+                onAccept = { forensicViewModel.acceptStartupDisclosure() },
+              )
+            }
+            showDisclosureReview -> {
+              StartupDisclosureScreen(
+                isReviewOnly = true,
+                onDismissReview = { showDisclosureReview = false },
+              )
+            }
+            showAnonymousBystanderScreen -> {
+              AnonymousBystanderScreen(
+                gateway = AnonymousBystanderProvider.gateway,
+                onCallEmergencyServices = {
+                  runCatching {
+                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:911")))
+                  }
                 },
+                onExitWithoutSaving = { showAnonymousBystanderScreen = false },
               )
-            } else {
-              val threatViewModel: ThreatDashboardViewModel = viewModel(
-                factory = ThreatDashboardViewModel.factory(application),
-              )
-              key(activeUser.uid) {
-                VeriScopeAppShell(
-                  currentUserId = activeUser.uid,
-                  userDisplayName = activeUser.displayName ?: activeUser.email,
-                  threatViewModel = threatViewModel,
-                  forensicViewModel = forensicViewModel,
+            }
+            else -> {
+              val activeUser = currentUser
+              if (activeUser == null) {
+                AuthScreen(
+                  activeRole = forensicState.activeRole,
+                  onSelectRole = { forensicViewModel.selectActiveRole(it) },
+                  initialStatusMessage = authNotice,
                   onOpenAnonymousBystanderReport = { showAnonymousBystanderScreen = true },
                   onOpenDisclosures = { showDisclosureReview = true },
+                  onSignedInSuccess = {
+                    currentUser = Firebase.auth.currentUser
+                  },
                 )
+              } else {
+                val threatViewModel: ThreatDashboardViewModel = viewModel(
+                  factory = ThreatDashboardViewModel.factory(application),
+                )
+                key(activeUser.uid) {
+                  VeriScopeAppShell(
+                    currentUserId = activeUser.uid,
+                    userDisplayName = activeUser.displayName ?: activeUser.email,
+                    threatViewModel = threatViewModel,
+                    forensicViewModel = forensicViewModel,
+                    onOpenAnonymousBystanderReport = { showAnonymousBystanderScreen = true },
+                    onOpenDisclosures = { showDisclosureReview = true },
+                  )
+                }
               }
             }
           }
@@ -183,10 +185,18 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun AlohaIsaiahInitializationSplash() {
+  val bg = MaterialTheme.colorScheme.background
+  val primaryGlow = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+  val secondaryGlow = MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f)
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background)
+      .background(
+        androidx.compose.ui.graphics.Brush.radialGradient(
+          colors = listOf(primaryGlow, secondaryGlow, bg),
+        ),
+      )
+      .background(bg.copy(alpha = 0.65f))
       .testTag("alohaisaiah_loading_splash"),
     contentAlignment = Alignment.Center,
   ) {

@@ -396,8 +396,8 @@ fun MapBottomLayerDockCluster(
     modifier = modifier
       .fillMaxWidth()
       .navigationBarsPadding()
-      .padding(horizontal = 10.dp, vertical = 8.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
+      .padding(horizontal = 10.dp, vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     // 1. Selected Aircraft Tap-to-Inspect Card
     AnimatedVisibility(
@@ -431,8 +431,8 @@ fun MapBottomLayerDockCluster(
           .testTag("map_live_feeds_control_card"),
       ) {
         Column(
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+          verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
           // Header strip showing live Satellite, Doppler & ADS-B summary + collapse toggle
           Row(
@@ -531,7 +531,7 @@ fun MapBottomLayerDockCluster(
           }
 
           AnimatedVisibility(visible = showFeedControls) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
               if (satelliteActive && showSatellitePicker) {
                 Row(
                   modifier = Modifier
@@ -594,7 +594,7 @@ fun MapBottomLayerDockCluster(
               if (dopplerActive) {
                 Column(
                   modifier = Modifier.testTag("map_doppler_controls_panel"),
-                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                  verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                   Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -772,7 +772,7 @@ fun MapBottomLayerDockCluster(
         modifier = Modifier
           .fillMaxWidth()
           .horizontalScroll(rememberScrollState())
-          .padding(horizontal = 8.dp, vertical = 6.dp),
+          .padding(horizontal = 8.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {

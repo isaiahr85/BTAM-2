@@ -10,6 +10,7 @@ import com.example.ui.theme.AirspaceRestricted
 import com.example.ui.theme.AirspaceTfr
 
 enum class MapVisualThemeMode(val displayName: String, val shortCode: String) {
+  SPACE_FORCE_ORBITAL("Space Force Orbital", "USSF"),
   MALAMA_WARM_LINEN("Mālama Linen", "MLM"),
   TACTICAL_DARK("Tactical Dark", "TDK"),
   DAYLIGHT_AVIATION("Daylight Aviation", "DAY"),
@@ -33,6 +34,17 @@ data class MapVisualPalette(
 
 fun paletteForMode(mode: MapVisualThemeMode): MapVisualPalette {
   return when (mode) {
+    MapVisualThemeMode.SPACE_FORCE_ORBITAL -> MapVisualPalette(
+      canvasBackground = Color(0xFF03060D),
+      gridLine = Color(0xFF172C52),
+      terrainLine = Color(0xFF285296),
+      waterFill = Color(0xFF050E20),
+      routeStroke = Color(0xFF38F2FF),
+      adsbMarker = Color(0xFF3B82F6),
+      hudSurface = Color(0xE6050B17),
+      hudInk = Color(0xFFEBF3FF),
+      legendAccent = Color(0xFF38F2FF),
+    )
     MapVisualThemeMode.MALAMA_WARM_LINEN -> MapVisualPalette(
       canvasBackground = Color(0xFFFAF6EE),
       gridLine = Color(0xFFD6CCB5),
@@ -298,6 +310,10 @@ data class AdsbTrack(
   val altitudeFeet: Int,
   val velocityKnots: Double,
   val headingDeg: Double,
+  val verticalRateFpm: Int = 0,
+  val registration: String = "",
+  val sourceProvider: String = "OpenSky Network",
+  val trailPoints: List<Pair<Double, Double>> = emptyList(),
 )
 
 data class UserWaypoint(

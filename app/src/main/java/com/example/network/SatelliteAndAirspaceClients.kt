@@ -183,6 +183,24 @@ object NoaaGoesSatelliteUrlBuilder {
       iemWmsLayer = "goes_west_vis",
       isMotionLoop = true,
     ),
+    AIR_MASS_RGB(
+      id = "air_mass",
+      label = "GOES-18 Air Mass RGB (Atmosphere)",
+      shortLabel = "Air Mass",
+      starPathSegment = "AirMass",
+      fallbackStarSegment = "09",
+      iemWmsEndpoint = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_wv.cgi",
+      iemWmsLayer = "goes_west_wv",
+    ),
+    GLM_LIGHTNING_GEOCOLOR(
+      id = "glm_geocolor",
+      label = "GOES-18 GLM Lightning + GeoColor",
+      shortLabel = "GLM + Geo",
+      starPathSegment = "GLM",
+      fallbackStarSegment = "GEOCOLOR",
+      iemWmsEndpoint = "https://mesonet.agron.iastate.edu/cgi-bin/wms/goes/west_ir.cgi",
+      iemWmsLayer = "goes_west_ir",
+    ),
   }
 
   /**
@@ -214,8 +232,12 @@ object NoaaGoesSatelliteUrlBuilder {
     val suffix = if (cacheBuster > 0L) "?_t=$cacheBuster" else ""
     return listOf(
       "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/${band.starPathSegment}/${size}x${size}.jpg$suffix",
+      "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/${band.starPathSegment}/latest.jpg$suffix",
       "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/${band.fallbackStarSegment}/${size}x${size}.jpg$suffix",
       "https://cdn.star.nesdis.noaa.gov/GOES18/ABI/SECTOR/hi/${band.starPathSegment}/600x600.jpg$suffix",
+      NoaaSatelliteMapsImageServerBuilder.buildGoes19FailoverUrl(
+        if (band == GoesHawaiiBand.GEOCOLOR) "GEOCOLOR" else "13",
+      ),
       NasaGibsUrlBuilder.buildWmsSnapshotUrl(
         centerLat = 19.8,
         centerLon = -156.5,
@@ -328,6 +350,7 @@ object NasaGibsUrlBuilder {
     layer: SatelliteImageryLayer = SatelliteImageryLayer.VIIRS_SNPP,
     isoDate: String = defaultIsoDate(),
     cacheBuster: Long = 0L,
+    goesBand: NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand? = null,
   ): String {
     if (layer.isNoaaGoes) {
       return NoaaGoesSatelliteUrlBuilder.buildViewportWmsUrl(
@@ -335,6 +358,7 @@ object NasaGibsUrlBuilder {
         width = width,
         height = height,
         isInfrared = layer == SatelliteImageryLayer.NOAA_GOES_WEST_IR,
+        band = goesBand,
         cacheBuster = cacheBuster,
       )
     }
@@ -359,8 +383,9 @@ object NasaGibsUrlBuilder {
     layer: SatelliteImageryLayer = SatelliteImageryLayer.VIIRS_SNPP,
     isoDate: String = defaultIsoDate(),
     cacheBuster: Long = 0L,
+    goesBand: NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand? = null,
   ): List<String> = buildList {
-    add(buildViewportWmsUrl(bounds, width, height, layer, isoDate, cacheBuster))
+    add(buildViewportWmsUrl(bounds, width, height, layer, isoDate, cacheBuster, goesBand))
     if (layer.supportsDate && sanitizeIsoDate(isoDate) != null) {
       add(buildViewportWmsUrl(bounds, width, height, layer, "", cacheBuster))
     }
@@ -380,6 +405,7 @@ object NasaGibsUrlBuilder {
     isoDate: String = defaultIsoDate(),
     zoomLevel: Float = 11f,
     cacheBuster: Long = 0L,
+    goesBand: NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand? = null,
   ): List<String> {
     val latSpan = halfSpanDeg.coerceIn(0.05, 4.0)
     val lonSpan = (latSpan / cos(centerLat * PI / 180.0).coerceAtLeast(0.25)).coerceIn(0.05, 4.5)
@@ -390,7 +416,7 @@ object NasaGibsUrlBuilder {
       maxLon = (centerLon + lonSpan).coerceIn(-179.9, 179.9),
     )
     val (width, height) = pixelExtentForZoom(zoomLevel)
-    return buildResilientViewportUrls(bounds, width, height, layer, isoDate, cacheBuster)
+    return buildResilientViewportUrls(bounds, width, height, layer, isoDate, cacheBuster, goesBand)
   }
 
   private fun buildRawGibsWmsUrl(
@@ -538,8 +564,18 @@ object SharedHttpClient {
   private var cachedClient: OkHttpClient? = null
 
   fun configureDiskCache(cacheDir: java.io.File) {
-    diskCacheDir = java.io.File(cacheDir, "geoos_tile_cache").apply { mkdirs() }
-    cachedClient = null
+    val targetDir = java.io.File(cacheDir, "geoos_tile_cache")
+    synchronized(this) {
+      if (diskCacheDir?.absolutePath == targetDir.absolutePath && cachedClient != null) {
+        return
+      }
+      targetDir.mkdirs()
+      diskCacheDir = targetDir
+      // Keep any existing client's DiskLruCache intact if already built on this directory
+      if (cachedClient == null) {
+        cachedClient = null
+      }
+    }
   }
 
   val instance: OkHttpClient
@@ -555,9 +591,14 @@ object SharedHttpClient {
           }
         }
         .addInterceptor { chain ->
-          val req = chain.request().newBuilder()
-            .header("User-Agent", "VeriScope-GeoOS/3.0 (Android Geospatial Platform)")
-            .build()
+          val original = chain.request()
+          val req = if (original.header("User-Agent").isNullOrBlank()) {
+            original.newBuilder()
+              .header("User-Agent", "AlohaIsaiah/3.0 (Hawaii Situational Awareness; contact@alohaisaiah.org)")
+              .build()
+          } else {
+            original
+          }
           chain.proceed(req)
         }
         .build()
@@ -853,6 +894,8 @@ class OpenSkyAdsbRepository(
         val mps = row.optDouble(9, 0.0).takeIf { !it.isNaN() } ?: 0.0
         val knots = mps * 1.94384
         val heading = row.optDouble(10, 0.0).takeIf { !it.isNaN() } ?: 0.0
+        val vertRateMps = row.optDouble(11, 0.0).takeIf { !it.isNaN() } ?: 0.0
+        val vertRateFpm = (vertRateMps * 196.8504).toInt()
         tracks.add(
           AdsbTrack(
             icao24 = row.optString(0, "unk"),
@@ -862,6 +905,8 @@ class OpenSkyAdsbRepository(
             altitudeFeet = altFeet,
             velocityKnots = knots,
             headingDeg = heading,
+            verticalRateFpm = vertRateFpm,
+            sourceProvider = "OpenSky Network",
           ),
         )
       }

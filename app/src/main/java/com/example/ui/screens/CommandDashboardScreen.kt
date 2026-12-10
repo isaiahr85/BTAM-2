@@ -520,8 +520,9 @@ private fun SevenSectorThreatConsole(
         }
       }
       is ThreatUiState.Success -> {
+        val adaptiveLayout = com.example.ui.theme.LocalAdaptiveLayout.current
         LazyColumn(
-          contentPadding = PaddingValues(16.dp),
+          contentPadding = PaddingValues(horizontal = adaptiveLayout.contentHorizontalPadding, vertical = 16.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
           modifier = Modifier.fillMaxSize(),
         ) {
@@ -535,18 +536,25 @@ private fun SevenSectorThreatConsole(
               )
             }
           } else {
-            items(filtered, key = { it.id }) { threat ->
-              ThreatRecordCard(
-                threat = threat,
-                onAdvanceMitigation = { onAdvanceMitigation(threat) },
-                onDelete = { onDeleteThreat(threat.id) },
-                onSpeak = {
-                  onSpeakBriefing(
-                    threat.title,
-                    "${threat.severityEnum().label} threat in ${threat.sectorEnum().label}. ${threat.summary.orEmpty()}",
-                  )
-                },
-              )
+            item(key = "threat-grid-${selectedSector.firestoreKey}") {
+              com.example.ui.theme.AdaptiveCardGrid(
+                items = filtered,
+                columns = adaptiveLayout.gridColumnCount,
+                horizontalSpacing = 12.dp,
+                verticalSpacing = 12.dp,
+              ) { threat ->
+                ThreatRecordCard(
+                  threat = threat,
+                  onAdvanceMitigation = { onAdvanceMitigation(threat) },
+                  onDelete = { onDeleteThreat(threat.id) },
+                  onSpeak = {
+                    onSpeakBriefing(
+                      threat.title,
+                      "${threat.severityEnum().label} threat in ${threat.sectorEnum().label}. ${threat.summary.orEmpty()}",
+                    )
+                  },
+                )
+              }
             }
           }
         }

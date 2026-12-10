@@ -10,6 +10,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -331,6 +333,7 @@ fun PiPMiniMapOverlay(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AccessibilitySettingsDialog(
   pipEnabled: Boolean,
@@ -341,7 +344,7 @@ fun AccessibilitySettingsDialog(
   onUpdateRate: (Float) -> Unit,
   onOpenDisclosures: () -> Unit = {},
   onDismiss: () -> Unit,
-  themePosture: ThemePosture = ThemePosture.WARM_LIGHT,
+  themePosture: ThemePosture = ThemePosture.SPACE_FORCE_GALACTIC,
   onSelectThemePosture: (ThemePosture) -> Unit = {},
   reducedMotionEnabled: Boolean = false,
   onToggleReducedMotion: (Boolean) -> Unit = {},
@@ -355,7 +358,10 @@ fun AccessibilitySettingsDialog(
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Text("Visual Atmosphere", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
           ThemePosture.entries.forEach { posture ->
             FilterChip(
               selected = themePosture == posture,

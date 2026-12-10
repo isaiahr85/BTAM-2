@@ -54,12 +54,21 @@ import com.example.model.DopplerRadarProduct
 import com.example.model.EmblemSitemapSpoke
 import com.example.model.EmblemWheelMode
 import com.example.model.GeospatialLayerType
+import com.example.model.HawaiiCountyJurisdiction
+import com.example.model.HawaiiNexradSite
 import com.example.model.IslandRole
 import com.example.model.MapSplitMode
 import com.example.model.MitigationStatus
+import com.example.model.NexradProductCode
+import com.example.model.NexradRadarUiState
+import com.example.model.OperationalDomain
 import com.example.model.OperationalMapSnapshot
 import com.example.model.OperationalQuadPane
 import com.example.model.PlanetaryOrbitalMode
+import com.example.model.ProviderAuthStatus
+import com.example.model.ProviderHealthStatus
+import com.example.model.ProviderHealthTelemetry
+import com.example.model.ProviderRateLimitStatus
 import com.example.model.ThreatRecord
 import com.example.model.ThreatSector
 import com.example.model.UserWaypoint
@@ -68,6 +77,9 @@ import com.example.model.WeatherForecastLayer
 import com.example.network.FacebookConnectorParser
 import com.example.network.HawaiiAirspaceRepository
 import com.example.network.HawaiiDopplerUrlBuilder
+import com.example.network.HawaiiNexradTileEngine
+import com.example.network.HawaiiOfficialDataAdapters
+import com.example.network.MultiProviderAdsbRepository
 import com.example.network.NasaGibsUrlBuilder
 import com.example.network.NasaSatFeedRepository
 import com.example.network.NoaaGoesSatelliteUrlBuilder
@@ -1635,5 +1647,375 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("tactical_bystander_submit_button").performClick()
     assertTrue(submittedHazard != null)
     assertEquals("Albizia blocking Hwy 130", submittedHazard?.third)
+  }
+
+  @Test
+  fun `official hawaii api json parsers and standardized provider health json contract validate cleanly`() {
+    // 1. NWS Radar Station Status JSON parser (Operational & Offline)
+    val phwaOkJson = """
+      {
+        "properties": {
+          "rda": {
+            "timestamp": "2026-12-10T20:10:00+00:00",
+            "properties": { "status": "Operate", "mode": "Clear Air" }
+          },
+          "latency": { "current": { "value": 95.0 } }
+        }
+      }
+    """.trimIndent()
+    val phwaStatus = HawaiiNexradTileEngine.parseNwsRadarStationJson(HawaiiNexradSite.PHWA, phwaOkJson, latencyMs = 110L)
+    assertEquals(ProviderHealthStatus.OPERATIONAL, phwaStatus.status)
+    assertEquals(95L, phwaStatus.dataAgeSeconds)
+    assertTrue(phwaStatus.rdaStatusText.contains("Operate"))
+
+    val phkmDownJson = """
+      { "properties": { "rda": { "properties": { "status": "Offline Maintenance" } } } }
+    """.trimIndent()
+    val phkmStatus = HawaiiNexradTileEngine.parseNwsRadarStationJson(HawaiiNexradSite.PHKM, phkmDownJson, latencyMs = 140L)
+    assertEquals(ProviderHealthStatus.OUTAGE, phkmStatus.status)
+
+    // 2. IEM Storm Attributes GeoJSON parser filters Hawaii cells
+    val stormGeoJson = """
+      {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "geometry": { "type": "Point", "coordinates": [-155.05, 19.58] },
+            "properties": { "nexrad": "HWA", "storm_id": "A4", "drct": 240, "sknt": 22, "max_dbz": 58, "top": 36, "poh": 40, "tvs": "NONE", "meso": "NONE" }
+          },
+          {
+            "geometry": { "type": "Point", "coordinates": [-93.62, 42.02] },
+            "properties": { "nexrad": "DMX", "storm_id": "Z9", "max_dbz": 50 }
+          }
+        ]
+      }
+    """.trimIndent()
+    val storms = HawaiiNexradTileEngine.parseIemStormAttributesGeoJson(stormGeoJson)
+    assertEquals(1, storms.size)
+    assertEquals("PHWA", storms.first().stationId)
+    assertEquals(58, storms.first().maxDbz)
+
+    // 3. OpenFEMA Hawaii Disaster Declarations JSON parser
+    val femaJson = """
+      {
+        "DisasterDeclarationsSummaries": [
+          {
+            "disasterNumber": 4724,
+            "declarationTitle": "HAWAII WILDFIRES",
+            "incidentType": "Fire",
+            "declarationDate": "2023-08-10T00:00:00.000Z",
+            "designatedArea": "Maui (County)",
+            "state": "HI"
+          }
+        ]
+      }
+    """.trimIndent()
+    val femaList = HawaiiOfficialDataAdapters.parseOpenFemaDisastersJson(femaJson)
+    assertEquals(1, femaList.size)
+    assertEquals(4724, femaList.first().disasterNumber)
+    assertEquals("HAWAII WILDFIRES", femaList.first().title)
+
+    // 4. ADS-B Exchange v2 JSON parser
+    val adsbxJson = """
+      {
+        "ac": [
+          {
+            "hex": "a1b2c3",
+            "flight": "HAL248 ",
+            "r": "N493HA",
+            "lat": 19.72,
+            "lon": -155.05,
+            "alt_baro": 14500,
+            "gs": 310.0,
+            "track": 95.0,
+            "baro_rate": 1200
+          }
+        ]
+      }
+    """.trimIndent()
+    val adsbxTracks = MultiProviderAdsbRepository().parseAdsbExchangeV2Json(adsbxJson)
+    assertEquals(1, adsbxTracks.size)
+    assertEquals("HAL248", adsbxTracks.first().callsign)
+    assertEquals(1200, adsbxTracks.first().verticalRateFpm)
+    assertEquals("N493HA", adsbxTracks.first().registration)
+
+    // 5. Standardized Provider Health JSON contract
+    val telemetry = ProviderHealthTelemetry(
+      source = "IEM-RIDGE",
+      displayName = "NOAA NEXRAD via IEM RIDGE",
+      domain = OperationalDomain.WEATHER,
+      status = ProviderHealthStatus.OPERATIONAL,
+      latencyMs = 112L,
+      lastSuccessfulRefreshIso = "2026-12-10T20:15:00Z",
+      nextScheduledRefreshIso = "2026-12-10T20:20:00Z",
+      healthScore = 98,
+      authentication = ProviderAuthStatus.NONE_REQUIRED,
+      rateLimitStatus = ProviderRateLimitStatus.OK,
+      dataAgeSeconds = 42L,
+      stationIds = listOf("PHWA", "PHKM", "PHMO", "PHKI"),
+      productCode = "N0B",
+    )
+    val parsedJson = JSONObject(telemetry.toStandardHealthJson())
+    assertEquals("IEM-RIDGE", parsedJson.getString("source"))
+    assertEquals("operational", parsedJson.getString("status"))
+    assertEquals(98, parsedJson.getInt("healthScore"))
+    assertEquals("none-required", parsedJson.getString("authentication"))
+    assertEquals("ok", parsedJson.getString("rateLimitStatus"))
+    assertEquals(4, parsedJson.getJSONArray("stationIds").length())
+    assertEquals("N0B", parsedJson.getString("product"))
+  }
+
+  @Test
+  fun `fullscreen map renders 4-site nexrad scrubber, hst health console with json preview, county gis tab, and sat feed 24h scrubber`() {
+    var toggledSite: HawaiiNexradSite? = null
+    var selectedProduct = NexradProductCode.N0B
+    var loopToggled = false
+    var probeTriggered = false
+    var selectedJurisdiction = HawaiiCountyJurisdiction.HAWAII_COUNTY
+
+    composeTestRule.setContent {
+      VeriScopeTheme {
+        FullScreenGeospatialViewer(
+          uiState = ForensicUiState(
+            isFullScreenMap = true,
+            activeLayers = setOf(
+              GeospatialLayerType.TOPO_TERRAIN,
+              GeospatialLayerType.DOPPLER_RADAR,
+              GeospatialLayerType.ADSB_TRAFFIC,
+            ),
+            nexradState = NexradRadarUiState(selectedProduct = selectedProduct),
+            selectedCountyJurisdiction = selectedJurisdiction,
+          ),
+          onExitFullScreen = {},
+          onInteraction = {},
+          onViewportChanged = { _, _, _, _ -> },
+          onResetCenter = {},
+          onSelectVisualMode = {},
+          onSelectSplitMode = {},
+          onSelectAltitudeBand = {},
+          onSelectTemporalWindow = {},
+          onToggleLayer = {},
+          onToggleLegend = {},
+          onAddWaypoint = { _, _, _ -> },
+          onToggleGpsTracking = {},
+          onToggleNexradSite = { toggledSite = it },
+          onSelectNexradProduct = { selectedProduct = it },
+          onToggleNexradLoop = { loopToggled = true },
+          onSelectCountyJurisdiction = { selectedJurisdiction = it },
+          onRunLiveHealthProbe = { probeTriggered = true },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // 1. 4-Site NEXRAD Control Bar is visible with PHWA..PHKI toggles, product selector, and Play loop
+    composeTestRule.onNodeWithTag("nexrad_4site_control_bar").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("nexrad_site_phwa").performScrollTo().performClick()
+    assertEquals(HawaiiNexradSite.PHWA, toggledSite)
+    composeTestRule.onNodeWithTag("nexrad_product_n0u").performScrollTo().performClick()
+    assertEquals(NexradProductCode.N0U, selectedProduct)
+    composeTestRule.onNodeWithTag("nexrad_loop_play_button").performScrollTo().performClick()
+    assertTrue(loopToggled)
+
+    // 2. Compact HST attribution chip opens Full API Health Console with Live Probe + JSON preview
+    composeTestRule.onNodeWithTag("map_source_attribution_ticker").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("aggregate_health_score_badge").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("health_console_run_probe_button").performClick()
+    assertTrue(probeTriggered)
+    composeTestRule.onNodeWithTag("provider_health_json_toggle_iem-ridge").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("provider_health_json_body_iem-ridge").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test
+  fun `sat feed screen renders 9-band goes-18 airmass and glm bands plus noaa merged 24h scrubber`() {
+    var selectedBand = NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.GEOCOLOR
+    var merged24hEnabled = false
+    var selectedNexrad = NexradProductCode.N0B
+
+    composeTestRule.setContent {
+      VeriScopeTheme {
+        SatFeedScreen(
+          forensicState = ForensicUiState(
+            selectedGoesBand = selectedBand,
+            useMerged24hSatellite = merged24hEnabled,
+          ),
+          onSelectPreset = {},
+          onUpdateDate = {},
+          onRefreshEonet = {},
+          onPromoteEonetToCase = { _, _, _, _ -> },
+          onSelectGoesBand = { selectedBand = it },
+          onSetUseMerged24h = { merged24hEnabled = it },
+          onSelectNexradProduct = { selectedNexrad = it },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("sat_feed_screen")
+      .performScrollToNode(hasTestTag("sat_feed_noaa_goes_card"))
+    composeTestRule.onNodeWithTag("sat_feed_goes_band_air_mass").performScrollTo().performClick()
+    assertEquals(NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand.AIR_MASS_RGB, selectedBand)
+
+    composeTestRule.onNodeWithTag("sat_feed_screen")
+      .performScrollToNode(hasTestTag("sat_feed_merged_24h_card"))
+    composeTestRule.onNodeWithTag("sat_feed_merged_24h_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("sat_feed_merged_24h_toggle").performClick()
+    assertTrue(merged24hEnabled)
+
+    composeTestRule.onNodeWithTag("sat_feed_screen")
+      .performScrollToNode(hasTestTag("sat_feed_forecast_doppler_card"))
+    composeTestRule.onNodeWithTag("sat_feed_nexrad_n0u").performScrollTo().performClick()
+    assertEquals(NexradProductCode.N0U, selectedNexrad)
+  }
+
+  @Test
+  fun `quad command view supports independent zoom, per-pane layers dialog, sync lock toggle, and carry-on-expand`() {
+    var uiState by mutableStateOf(
+      ForensicUiState(
+        isFullScreenMap = true,
+        splitMode = MapSplitMode.QUAD_TACTICAL,
+        quadPaneStates = com.example.model.QuadPanePresets.defaultMap(),
+        quadSyncLocked = false,
+      ),
+    )
+
+    composeTestRule.setContent {
+      VeriScopeTheme {
+        FullScreenGeospatialViewer(
+          uiState = uiState,
+          onExitFullScreen = {},
+          onInteraction = {},
+          onViewportChanged = { lat, lon, zoom, rot ->
+            uiState = uiState.copy(centerLat = lat, centerLon = lon, zoomLevel = zoom, rotationDeg = rot)
+          },
+          onResetCenter = {},
+          onSelectVisualMode = {},
+          onSelectSplitMode = { uiState = uiState.copy(splitMode = it) },
+          onSelectAltitudeBand = {},
+          onSelectTemporalWindow = {},
+          onToggleLayer = {},
+          onToggleLegend = {},
+          onAddWaypoint = { _, _, _ -> },
+          onToggleGpsTracking = {},
+          onToggleQuadSyncLock = { uiState = uiState.copy(quadSyncLocked = !uiState.quadSyncLocked) },
+          onQuadPaneViewportChanged = { pane, lat, lon, zoom, rot ->
+            uiState = uiState.copy(
+              quadPaneStates = com.example.model.QuadPaneStateReducer.updateViewport(
+                states = uiState.quadPaneStates,
+                pane = pane,
+                lat = lat,
+                lon = lon,
+                zoom = zoom,
+                rotation = rot,
+                syncLocked = uiState.quadSyncLocked,
+              ),
+            )
+          },
+          onZoomQuadPane = { pane, delta ->
+            uiState = uiState.copy(
+              quadPaneStates = com.example.model.QuadPaneStateReducer.zoomPane(
+                states = uiState.quadPaneStates,
+                pane = pane,
+                deltaZoom = delta,
+                syncLocked = uiState.quadSyncLocked,
+              ),
+            )
+          },
+          onSetQuadPaneBaseLayer = { pane, base ->
+            uiState = uiState.copy(
+              quadPaneStates = com.example.model.QuadPaneStateReducer.updatePane(uiState.quadPaneStates, pane) {
+                it.copy(baseLayer = base)
+              },
+            )
+          },
+          onToggleQuadPaneLayer = { pane, layer ->
+            uiState = uiState.copy(
+              quadPaneStates = com.example.model.QuadPaneStateReducer.toggleLayer(uiState.quadPaneStates, pane, layer),
+            )
+          },
+          onResetAllQuadPanes = {
+            uiState = uiState.copy(quadPaneStates = com.example.model.QuadPaneStateReducer.resetAllPanes())
+          },
+          onExpandQuadPane = { pane ->
+            val ps = com.example.model.QuadPaneStateReducer.stateFor(uiState.quadPaneStates, pane)
+            uiState = uiState.copy(
+              splitMode = MapSplitMode.SINGLE,
+              centerLat = ps.centerLat,
+              centerLon = ps.centerLon,
+              zoomLevel = ps.zoomLevel,
+              rotationDeg = ps.rotationDeg,
+              baseLayer = ps.baseLayer,
+              activeLayers = ps.activeLayers,
+            )
+          },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // 1. Quad Sync bar and all 4 corner control rails are displayed
+    composeTestRule.onNodeWithTag("quad_command_sync_bar").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_sync_lock_toggle").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_zoom_in_transportation").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_zoom_out_aviation").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_layers_satellite").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_layers_weather").assertIsDisplayed()
+
+    // 2. Independent zoom on UL Transportation changes ONLY UL zoom (Sync Lock OFF by default)
+    val initUlZoom = com.example.model.QuadPaneStateReducer.stateFor(uiState.quadPaneStates, OperationalQuadPane.TRANSPORTATION_UL).zoomLevel
+    val initLrZoom = com.example.model.QuadPaneStateReducer.stateFor(uiState.quadPaneStates, OperationalQuadPane.WEATHER_LR).zoomLevel
+    composeTestRule.onNodeWithTag("quad_zoom_in_transportation").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(
+      initUlZoom + com.example.model.QuadPanePresets.DEFAULT_ZOOM_STEP,
+      com.example.model.QuadPaneStateReducer.stateFor(uiState.quadPaneStates, OperationalQuadPane.TRANSPORTATION_UL).zoomLevel,
+      0.01f,
+    )
+    assertEquals(
+      initLrZoom,
+      com.example.model.QuadPaneStateReducer.stateFor(uiState.quadPaneStates, OperationalQuadPane.WEATHER_LR).zoomLevel,
+      0.01f,
+    )
+
+    // 3. Per-pane Layers dialog customizes ONLY LL Satellite base map & overlays
+    composeTestRule.onNodeWithTag("quad_layers_satellite").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("quad_pane_layer_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("quad_dialog_base_terrain_dem").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("quad_dialog_layer_doppler_radar").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("quad_dialog_close_button").performClick()
+    composeTestRule.waitForIdle()
+
+    val llAfter = com.example.model.QuadPaneStateReducer.stateFor(uiState.quadPaneStates, OperationalQuadPane.SATELLITE_LL)
+    val urAfter = com.example.model.QuadPaneStateReducer.stateFor(uiState.quadPaneStates, OperationalQuadPane.AVIATION_UR)
+    assertEquals(com.example.model.BaseMapLayerType.TERRAIN_DEM, llAfter.baseLayer)
+    assertTrue(GeospatialLayerType.DOPPLER_RADAR in llAfter.activeLayers)
+    assertEquals(com.example.model.BaseMapLayerType.AERONAUTICAL_CHART, urAfter.baseLayer)
+    assertFalse(GeospatialLayerType.DOPPLER_RADAR in urAfter.activeLayers)
+
+    // 4. Enabling Sync Lock links camera zoom across all 4 quadrants while preserving per-pane layers
+    composeTestRule.onNodeWithTag("quad_sync_lock_toggle").performClick()
+    composeTestRule.waitForIdle()
+    assertTrue(uiState.quadSyncLocked)
+    composeTestRule.onNodeWithTag("quad_zoom_in_aviation").performClick()
+    composeTestRule.waitForIdle()
+    val expectedSyncedZoom = urAfter.zoomLevel + com.example.model.QuadPanePresets.DEFAULT_ZOOM_STEP
+    OperationalQuadPane.entries.forEach { pane ->
+      assertEquals(
+        expectedSyncedZoom,
+        com.example.model.QuadPaneStateReducer.stateFor(uiState.quadPaneStates, pane).zoomLevel,
+        0.01f,
+      )
+    }
+
+    // 5. Expanding LL Satellite carries its customized base layer, zoom, and layers into full-screen SINGLE view
+    composeTestRule.onNodeWithTag("quad_expand_satellite").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(MapSplitMode.SINGLE, uiState.splitMode)
+    assertEquals(com.example.model.BaseMapLayerType.TERRAIN_DEM, uiState.baseLayer)
+    assertEquals(expectedSyncedZoom, uiState.zoomLevel, 0.01f)
+    assertTrue(GeospatialLayerType.DOPPLER_RADAR in uiState.activeLayers)
   }
 }

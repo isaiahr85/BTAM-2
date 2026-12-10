@@ -75,35 +75,83 @@ val VolcanicLehuaCoral = Color(0xFFF28B72)
 val VolcanicLehuaContainer = Color(0xFF49221A)
 val VolcanicLehuaOnContainer = Color(0xFFFFDFD7)
 
+// ── Space Force Galactic Dark Palette (Default) ──────────────────────────────
+val SpaceVoidBg = Color(0xFF03060D)
+val SpaceDeckLow = Color(0xFF060B16)
+val SpaceHullSurface = Color(0xFF070E1B)
+val SpaceCardContainer = Color(0xFF0C1629)
+val SpaceCardHigh = Color(0xFF13233F)
+val SpacePlateHighest = Color(0xFF1B3156)
+val SpaceBorderHairline = Color(0xFF182B4A)
+val SpaceOutlineRim = Color(0xFF2C4B7A)
+val SpaceStarlightIce = Color(0xFFEBF3FF)
+val SpaceTelemetrySlate = Color(0xFF8FA8CC)
+
+val SpaceOrbitalCobalt = Color(0xFF3B82F6)
+val SpaceCobaltDeep = Color(0xFF1D4ED8)
+val SpaceCobaltContainer = Color(0xFF102956)
+val SpaceCobaltOnContainer = Color(0xFFCFE2FF)
+
+val SpaceStarlightCyan = Color(0xFF38F2FF)
+val SpaceCyanDeep = Color(0xFF0891B2)
+val SpaceCyanContainer = Color(0xFF073142)
+val SpaceCyanOnContainer = Color(0xFFC6FAFF)
+
+val SpaceIonIndigo = Color(0xFF818CF8)
+val SpaceIndigoDeep = Color(0xFF4338CA)
+val SpaceIndigoContainer = Color(0xFF1E2252)
+val SpaceIndigoOnContainer = Color(0xFFE0E4FF)
+
+val SpaceAlertCrimson = Color(0xFFFF4D6A)
+val SpaceAlertContainer = Color(0xFF3B0D19)
+val SpaceAlertOnContainer = Color(0xFFFFD6DE)
+
+// Space Force Orbital Hero & Signature Dark-Space Tone Gradients
+val SpaceHeroVoidStart = Color(0xFF040914)
+val SpaceHeroCobaltMid = Color(0xFF0D2147)
+val SpaceHeroNebulaGlow = Color(0xFF133A6E)
+val SpaceHeroHorizonCyan = Color(0xFF38F2FF)
+val SpaceHeroRidgeDark = Color(0xFF08142B)
+val SpaceHeroRidgeAccent = Color(0xFF1C437A)
+
+val SpaceToneCyanStart = Color(0xFF0B2E46)
+val SpaceToneCyanEnd = Color(0xFF061626)
+val SpaceToneCobaltStart = Color(0xFF112958)
+val SpaceToneCobaltEnd = Color(0xFF07132B)
+val SpaceToneIndigoStart = Color(0xFF1E2356)
+val SpaceToneIndigoEnd = Color(0xFF0A0E2B)
+val SpaceToneCrimsonStart = Color(0xFF3B152A)
+val SpaceToneCrimsonEnd = Color(0xFF190814)
+
 // Legacy Tactical Aliases (retained for compatibility with tactical/map modules)
-val TacticalBg = VolcanicBg
-val TacticalSurface = VolcanicSurface
-val TacticalSurfaceElevated = VolcanicSurfaceContainer
-val TacticalSurfaceVariant = VolcanicSurfaceHigh
-val TacticalOutline = VolcanicOutline
-val TacticalTeal = MalamaSagePrimary
-val TacticalTealBright = VolcanicSagePrimary
-val TacticalCyan = MalamaPacificSecondary
-val TacticalAmber = MalamaKoaTertiary
-val TacticalTextPrimary = VolcanicInkPrimary
-val TacticalTextMuted = VolcanicInkMuted
+val TacticalBg = SpaceVoidBg
+val TacticalSurface = SpaceHullSurface
+val TacticalSurfaceElevated = SpaceCardContainer
+val TacticalSurfaceVariant = SpaceCardHigh
+val TacticalOutline = SpaceOutlineRim
+val TacticalTeal = SpaceStarlightCyan
+val TacticalTealBright = SpaceStarlightCyan
+val TacticalCyan = SpaceOrbitalCobalt
+val TacticalAmber = VolcanicKoaTertiary
+val TacticalTextPrimary = SpaceStarlightIce
+val TacticalTextMuted = SpaceTelemetrySlate
 
 // Situational Awareness & Threat Severity Colors (Section 5 Standard)
-val AlertCritical = Color(0xFFD32F2F)
-val AlertWarning = Color(0xFFD9820B)
-val AlertCaution = Color(0xFFC29B00)
-val AlertInfo = Color(0xFF0284C7)
-val AlertNormal = Color(0xFF2E8B57)
+val AlertCritical = Color(0xFFFF4D6A)
+val AlertWarning = Color(0xFFF59E0B)
+val AlertCaution = Color(0xFFEAB308)
+val AlertInfo = Color(0xFF38BDF8)
+val AlertNormal = Color(0xFF2DD4BF)
 
 // Airspace Classification Colors (Section 5 Aviation Standard)
-val AirspaceClassA = Color(0xFF1565C0) // Deep Blue
-val AirspaceClassB = Color(0xFF8E24AA) // Purple
-val AirspaceClassC = Color(0xFF00BCD4) // Cyan
-val AirspaceClassD = Color(0xFF2E7D32) // Green
-val AirspaceClassE = Color(0xFF78909C) // Gray
-val AirspaceRestricted = Color(0xFFE53935) // Red
-val AirspaceTfr = Color(0xFFFF1744) // Bright Red
+val AirspaceClassA = Color(0xFF2563EB) // Deep Cobalt Blue
+val AirspaceClassB = Color(0xFFA855F7) // Ion Purple
+val AirspaceClassC = Color(0xFF38F2FF) // Starlight Cyan
+val AirspaceClassD = Color(0xFF34D399) // Orbital Emerald
+val AirspaceClassE = Color(0xFF94A3B8) // Titanium Slate
+val AirspaceRestricted = Color(0xFFFF4D6A) // Orbital Crimson
+val AirspaceTfr = Color(0xFFFF1744) // Bright Alert Red
 
 fun contrastContentColor(background: Color): Color {
-  return if (background.luminance() > 0.42f) Color(0xFF081018) else Color(0xFFF8FAFC)
+  return if (background.luminance() > 0.42f) Color(0xFF03060D) else Color(0xFFF0F6FF)
 }

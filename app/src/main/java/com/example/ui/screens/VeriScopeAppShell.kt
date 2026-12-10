@@ -10,16 +10,25 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -34,6 +43,8 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,9 +59,11 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -278,6 +291,35 @@ fun VeriScopeAppShell(
         forensicViewModel.setFullScreenMap(false)
         showSecretManager = true
       },
+      onToggleNexradSite = { forensicViewModel.toggleNexradSite(it) },
+      onSelectNexradProduct = { forensicViewModel.selectNexradProduct(it) },
+      onSelectNexradTimeStep = { forensicViewModel.selectNexradTimeStep(it) },
+      onToggleNexradLoop = { forensicViewModel.toggleNexradLoopPlayback() },
+      onSelectCountyJurisdiction = { forensicViewModel.selectCountyJurisdiction(it) },
+      onToggleCountyGisLayer = { forensicViewModel.toggleCountyGisLayer(it) },
+      onSelectAdsbProviderMode = { forensicViewModel.selectAdsbProviderMode(it) },
+      onRunLiveHealthProbe = { forensicViewModel.runLiveOfficialApiHealthProbe() },
+      onToggleQuadSyncLock = { forensicViewModel.toggleQuadSyncLock() },
+      onQuadPaneViewportChanged = { pane, lat, lon, zoom, rot ->
+        forensicViewModel.updateQuadPaneViewport(pane, lat, lon, zoom, rot)
+      },
+      onZoomQuadPane = { pane, delta -> forensicViewModel.zoomQuadPane(pane, delta) },
+      onSyncOtherQuadPanesTo = { forensicViewModel.syncOtherQuadPanesTo(it) },
+      onResetQuadPane = { forensicViewModel.resetQuadPane(it) },
+      onResetAllQuadPanes = { forensicViewModel.resetAllQuadPanes() },
+      onSetQuadPaneBaseLayer = { pane, base -> forensicViewModel.setQuadPaneBaseLayer(pane, base) },
+      onToggleQuadPaneLayer = { pane, layer -> forensicViewModel.toggleQuadPaneLayer(pane, layer) },
+      onSetQuadPaneSatelliteLayer = { pane, sat -> forensicViewModel.setQuadPaneSatelliteLayer(pane, sat) },
+      onSetQuadPaneGoesBand = { pane, band -> forensicViewModel.setQuadPaneGoesBand(pane, band) },
+      onSetQuadPaneUseMerged24h = { pane, enabled -> forensicViewModel.setQuadPaneUseMerged24hSatellite(pane, enabled) },
+      onSetQuadPaneDopplerProduct = { pane, prod -> forensicViewModel.setQuadPaneDopplerProduct(pane, prod) },
+      onSetQuadPaneNexradProduct = { pane, prod -> forensicViewModel.setQuadPaneNexradProduct(pane, prod) },
+      onToggleQuadPaneNexradSite = { pane, site -> forensicViewModel.toggleQuadPaneNexradSite(pane, site) },
+      onToggleQuadPaneTraffic = { forensicViewModel.toggleQuadPaneTraffic(it) },
+      onToggleQuadPaneEmergencyNodes = { forensicViewModel.toggleQuadPaneEmergencyNodes(it) },
+      onToggleQuadPaneAirports = { forensicViewModel.toggleQuadPaneAirports(it) },
+      onToggleQuadPaneNwsAlerts = { forensicViewModel.toggleQuadPaneNwsAlerts(it) },
+      onToggleQuadPaneGoAkamaiCameras = { forensicViewModel.toggleQuadPaneGoAkamaiCameras(it) },
     )
     return
   }
@@ -289,9 +331,11 @@ fun VeriScopeAppShell(
     }
   }
 
-  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    val useRail = maxWidth >= 600.dp
-    val isDarkPosture = forensicState.themePosture == ThemePosture.VOLCANIC_DARK ||
+  com.example.ui.theme.AdaptiveLayoutProvider { adaptiveLayout ->
+    val useRail = adaptiveLayout.useNavigationRail
+    val useExpandedRail = adaptiveLayout.useExpandedCommandRail
+    val isDarkPosture = forensicState.themePosture == ThemePosture.SPACE_FORCE_GALACTIC ||
+      forensicState.themePosture == ThemePosture.VOLCANIC_DARK ||
       forensicState.themePosture == ThemePosture.OLED_TACTICAL ||
       forensicState.coopState.posture.autoEngagesOledTactical
 
@@ -354,8 +398,8 @@ fun VeriScopeAppShell(
               ) {
                 Icon(
                   imageVector = if (isDarkPosture) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                  contentDescription = "Cycle theme posture (Warm Mālama / Obsidian Space / OLED Tactical)",
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  contentDescription = "Cycle theme posture (Space Force Galactic / OLED Tactical / Warm Mālama / Obsidian Space)",
+                  tint = MaterialTheme.colorScheme.secondary,
                 )
               }
               IconButton(
@@ -487,9 +531,20 @@ fun VeriScopeAppShell(
           .fillMaxSize()
           .padding(innerPadding),
       ) {
-        if (useRail) {
+        if (useExpandedRail) {
+          SpaceForceExpandedCommandRail(
+            activeDestination = forensicState.activeDestination,
+            themePostureLabel = forensicState.themePosture.label,
+            activeThreatCount = activeThreatCount,
+            adsbTrackCount = forensicState.adsbTracks.size,
+            onNavigate = { forensicViewModel.navigateTo(it) },
+            onOpenFullScreenMap = { forensicViewModel.setFullScreenMap(true) },
+          )
+          VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        } else if (useRail) {
           NavigationRail(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.testTag("compact_navigation_rail"),
           ) {
             PrimaryDestination.entries.forEach { dest ->
               NavigationRailItem(
@@ -498,8 +553,8 @@ fun VeriScopeAppShell(
                 icon = { Icon(iconForDestination(dest), contentDescription = dest.label) },
                 label = { Text(dest.label, maxLines = 1) },
                 colors = NavigationRailItemDefaults.colors(
-                  indicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                  selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                  indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                  selectedIconColor = MaterialTheme.colorScheme.secondary,
                   selectedTextColor = MaterialTheme.colorScheme.onSurface,
                   unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                   unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -508,6 +563,7 @@ fun VeriScopeAppShell(
               )
             }
           }
+          VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
@@ -624,6 +680,9 @@ fun VeriScopeAppShell(
                   onOpenFullScreenMap = { forensicViewModel.setFullScreenMap(true) },
                   onSelectDopplerProduct = { forensicViewModel.selectDopplerProduct(it) },
                   onSelectForecastLayer = { forensicViewModel.selectForecastLayer(it) },
+                  onSetUseMerged24h = { forensicViewModel.setUseMerged24hSatellite(it) },
+                  onSetMerged24hMinutesAgo = { forensicViewModel.setMergedSatMinutesAgo(it) },
+                  onSelectNexradProduct = { forensicViewModel.selectNexradProduct(it) },
                 )
                 PrimaryDestination.CATALOG -> CatalogScreen(
                   forensicState = forensicState,
@@ -711,6 +770,136 @@ fun VeriScopeAppShell(
       reducedMotionEnabled = forensicState.reducedMotionEnabled,
       onToggleReducedMotion = { forensicViewModel.setReducedMotionEnabled(it) },
     )
+  }
+}
+
+@Composable
+private fun SpaceForceExpandedCommandRail(
+  activeDestination: PrimaryDestination,
+  themePostureLabel: String,
+  activeThreatCount: Int,
+  adsbTrackCount: Int,
+  onNavigate: (PrimaryDestination) -> Unit,
+  onOpenFullScreenMap: () -> Unit,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    modifier = Modifier
+      .width(214.dp)
+      .fillMaxHeight()
+      .testTag("expanded_orbital_command_rail"),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(horizontal = 12.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = stringResource(R.string.orbital_rail_section_label),
+          style = MaterialTheme.typography.labelSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.secondary,
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+        PrimaryDestination.entries.forEach { dest ->
+          val selected = activeDestination == dest
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+            border = if (selected) {
+              BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f))
+            } else {
+              null
+            },
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .clickable { onNavigate(dest) }
+              .testTag("rail_${dest.route}"),
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Icon(
+                imageVector = iconForDestination(dest),
+                contentDescription = dest.label,
+                tint = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+              )
+              Text(
+                text = dest.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.surfaceContainer,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Text(
+              text = "TELEMETRY STATUS",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.secondary,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              text = themePostureLabel,
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = "$activeThreatCount threats · $adsbTrackCount ADS-B",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+        Button(
+          onClick = onOpenFullScreenMap,
+          shape = RoundedCornerShape(12.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("orbital_rail_launch_map_button"),
+        ) {
+          Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(8.dp))
+          Text(
+            text = stringResource(R.string.orbital_rail_launch_map_cta),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
   }
 }
 

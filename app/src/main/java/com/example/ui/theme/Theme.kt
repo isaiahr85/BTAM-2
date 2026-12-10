@@ -1,5 +1,6 @@
 package com.example.ui.theme
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -9,23 +10,31 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.example.groundops.coop.OpsPosture
 
 enum class ThemePosture(val label: String) {
-  WARM_LIGHT("Warm Mālama"),
+  SPACE_FORCE_GALACTIC("Space Force Galactic"),
   VOLCANIC_DARK("Obsidian Space"),
   OLED_TACTICAL("OLED Tactical"),
+  WARM_LIGHT("Warm Mālama"),
   SYSTEM("System"),
 }
+
+val LocalIsSpaceForceTheme = compositionLocalOf { true }
+val LocalIsDarkThemePosture = compositionLocalOf { true }
 
 /**
  * Battery-hardened OLED Tactical HUD palette (#000000 pixels off + #00FF41 glare-legible green).
@@ -46,6 +55,38 @@ fun OpsPosture.hudColor(): Color = when (this) {
   OpsPosture.RED -> HudColors.AlertRed
   OpsPosture.BLACK -> HudColors.BlackAutonomy
 }
+
+private val SpaceForceGalacticColorScheme = darkColorScheme(
+  primary = SpaceOrbitalCobalt,
+  onPrimary = Color(0xFF020814),
+  primaryContainer = SpaceCobaltContainer,
+  onPrimaryContainer = SpaceCobaltOnContainer,
+  secondary = SpaceStarlightCyan,
+  onSecondary = Color(0xFF001C24),
+  secondaryContainer = SpaceCyanContainer,
+  onSecondaryContainer = SpaceCyanOnContainer,
+  tertiary = SpaceIonIndigo,
+  onTertiary = Color(0xFF0B0E2A),
+  tertiaryContainer = SpaceIndigoContainer,
+  onTertiaryContainer = SpaceIndigoOnContainer,
+  background = SpaceVoidBg,
+  onBackground = SpaceStarlightIce,
+  surface = SpaceHullSurface,
+  onSurface = SpaceStarlightIce,
+  surfaceVariant = SpaceCardContainer,
+  onSurfaceVariant = SpaceTelemetrySlate,
+  surfaceContainerLowest = Color(0xFF02040A),
+  surfaceContainerLow = SpaceDeckLow,
+  surfaceContainer = SpaceCardContainer,
+  surfaceContainerHigh = SpaceCardHigh,
+  surfaceContainerHighest = SpacePlateHighest,
+  outline = SpaceOutlineRim,
+  outlineVariant = SpaceBorderHairline,
+  error = SpaceAlertCrimson,
+  onError = Color(0xFF28040C),
+  errorContainer = SpaceAlertContainer,
+  onErrorContainer = SpaceAlertOnContainer,
+)
 
 private val MalamaWarmLightColorScheme = lightColorScheme(
   primary = MalamaSagePrimary,
@@ -202,6 +243,14 @@ val VeriScopeShapes = Shapes(
   extraLarge = RoundedCornerShape(26.dp),
 )
 
+val SpaceForceShapes = Shapes(
+  extraSmall = RoundedCornerShape(6.dp),
+  small = RoundedCornerShape(10.dp),
+  medium = RoundedCornerShape(14.dp),
+  large = RoundedCornerShape(18.dp),
+  extraLarge = RoundedCornerShape(22.dp),
+)
+
 val OledTacticalShapes = Shapes(
   extraSmall = RoundedCornerShape(2.dp),
   small = RoundedCornerShape(2.dp),
@@ -212,7 +261,7 @@ val OledTacticalShapes = Shapes(
 
 @Composable
 fun VeriScopeTheme(
-  themePosture: ThemePosture = ThemePosture.WARM_LIGHT,
+  themePosture: ThemePosture = ThemePosture.SPACE_FORCE_GALACTIC,
   forceOledTactical: Boolean = false,
   darkTheme: Boolean? = null,
   textScalePreset: TextScalePreset = TextScalePreset.STANDARD,
@@ -222,16 +271,26 @@ fun VeriScopeTheme(
   val useOled = forceOledTactical || themePosture == ThemePosture.OLED_TACTICAL
   val resolvedDark = darkTheme ?: when (themePosture) {
     ThemePosture.WARM_LIGHT -> false
-    ThemePosture.VOLCANIC_DARK, ThemePosture.OLED_TACTICAL -> true
+    ThemePosture.SPACE_FORCE_GALACTIC, ThemePosture.VOLCANIC_DARK, ThemePosture.OLED_TACTICAL -> true
     ThemePosture.SYSTEM -> systemDark
   }
+  val isSpaceForce = !useOled && (
+    themePosture == ThemePosture.SPACE_FORCE_GALACTIC ||
+      (themePosture == ThemePosture.SYSTEM && resolvedDark) ||
+      (darkTheme == true && themePosture == ThemePosture.SPACE_FORCE_GALACTIC)
+    )
   val colorScheme = when {
     useOled -> OledTacticalColorScheme
-    resolvedDark -> MalamaVolcanicDarkColorScheme
-    else -> MalamaWarmLightColorScheme
+    !resolvedDark -> MalamaWarmLightColorScheme
+    themePosture == ThemePosture.VOLCANIC_DARK -> MalamaVolcanicDarkColorScheme
+    else -> SpaceForceGalacticColorScheme
   }
   val activeTypography = if (useOled) OledTacticalTypography else Typography
-  val activeShapes = if (useOled) OledTacticalShapes else VeriScopeShapes
+  val activeShapes = when {
+    useOled -> OledTacticalShapes
+    isSpaceForce -> SpaceForceShapes
+    else -> VeriScopeShapes
+  }
   val baseDensity = LocalDensity.current
   val scaledDensity = remember(baseDensity, textScalePreset) {
     Density(
@@ -240,7 +299,21 @@ fun VeriScopeTheme(
     )
   }
 
-  CompositionLocalProvider(LocalDensity provides scaledDensity) {
+  val view = LocalView.current
+  if (!view.isInEditMode) {
+    SideEffect {
+      val window = (view.context as? Activity)?.window ?: return@SideEffect
+      val controller = WindowCompat.getInsetsController(window, view)
+      controller.isAppearanceLightStatusBars = !resolvedDark
+      controller.isAppearanceLightNavigationBars = !resolvedDark
+    }
+  }
+
+  CompositionLocalProvider(
+    LocalDensity provides scaledDensity,
+    LocalIsSpaceForceTheme provides isSpaceForce,
+    LocalIsDarkThemePosture provides resolvedDark,
+  ) {
     MaterialTheme(
       colorScheme = colorScheme,
       typography = activeTypography,
@@ -252,9 +325,13 @@ fun VeriScopeTheme(
 
 @Composable
 fun MyApplicationTheme(
-  darkTheme: Boolean = false,
+  darkTheme: Boolean = true,
   dynamicColor: Boolean = false,
   content: @Composable () -> Unit,
 ) {
-  VeriScopeTheme(darkTheme = darkTheme, content = content)
+  VeriScopeTheme(
+    themePosture = if (darkTheme) ThemePosture.SPACE_FORCE_GALACTIC else ThemePosture.WARM_LIGHT,
+    darkTheme = darkTheme,
+    content = content,
+  )
 }

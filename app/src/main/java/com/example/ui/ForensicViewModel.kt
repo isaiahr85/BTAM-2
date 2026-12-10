@@ -71,6 +71,9 @@ import com.example.model.OperationalMapSnapshot
 import com.example.model.OperationalQuadPane
 import com.example.model.PlanetaryOrbitalMode
 import com.example.model.PtaNoticeInfo
+import com.example.model.QuadPaneCameraAndLayerState
+import com.example.model.QuadPanePresets
+import com.example.model.QuadPaneStateReducer
 import com.example.model.Roundtable3dCatalog
 import com.example.model.RouteLeg
 import com.example.model.TemporalFilterWindow
@@ -137,6 +140,19 @@ import com.example.tools.OfflineCacheStats
 import com.example.tools.OrientationSensorSample
 import com.example.tools.PredictiveTilePrefetcher
 import com.example.tools.ShieldSubTab
+import com.example.model.AdsbProviderMode
+import com.example.model.CountyGisOperationalLayer
+import com.example.model.FemaDisasterSummary
+import com.example.model.HawaiiCountyJurisdiction
+import com.example.model.HawaiiNexradSite
+import com.example.model.NexradProductCode
+import com.example.model.NexradRadarUiState
+import com.example.model.NexradRelativeTimeStep
+import com.example.model.NwsGridpointSummary
+import com.example.model.ProviderHealthStatus
+import com.example.model.ProviderHealthTelemetry
+import com.example.network.HawaiiOfficialDataAdapters
+import com.example.network.MultiProviderAdsbRepository
 import com.example.tools.CrossLayerCorrelationEngine
 import com.example.tools.SnaGraphSnapshot
 import com.example.tools.StacObservation
@@ -149,6 +165,7 @@ import java.util.Locale
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -190,7 +207,7 @@ data class ForensicUiState(
   val lastFocusedSatelliteId: String? = null,
   val activeDestination: PrimaryDestination = PrimaryDestination.COMMAND,
   val commandSubTab: CommandSubTab = CommandSubTab.ROUNDTABLE,
-  val themePosture: ThemePosture = ThemePosture.WARM_LIGHT,
+  val themePosture: ThemePosture = ThemePosture.SPACE_FORCE_GALACTIC,
   val activeRole: IslandRole = IslandRole.COMMUNITY_MEDIATOR,
   val emblemWheelMode: EmblemWheelMode = EmblemWheelMode.SITEMAP,
   val rsvpedDialogueIds: Set<String> = emptySet(),
@@ -210,8 +227,10 @@ data class ForensicUiState(
   val zoomLevel: Float = 12.5f,
   val rotationDeg: Float = 0f,
   val baseLayer: BaseMapLayerType = BaseMapLayerType.SATELLITE_IMAGERY,
-  val visualMode: MapVisualThemeMode = MapVisualThemeMode.MALAMA_WARM_LINEN,
+  val visualMode: MapVisualThemeMode = MapVisualThemeMode.SPACE_FORCE_ORBITAL,
   val splitMode: MapSplitMode = MapSplitMode.SINGLE,
+  val quadPaneStates: Map<OperationalQuadPane, QuadPaneCameraAndLayerState> = QuadPanePresets.defaultMap(),
+  val quadSyncLocked: Boolean = false,
   val altitudeBand: AirspaceAltitudeBand = AirspaceAltitudeBand.ALL,
   val temporalWindow: TemporalFilterWindow = TemporalFilterWindow.CURRENT,
   val activeLayers: Set<GeospatialLayerType> = setOf(
@@ -354,6 +373,17 @@ data class ForensicUiState(
   ),
   val layerAttributions: List<LayerAttribution> = defaultInitialAttributions(),
   val isLoadingMultiAgency: Boolean = false,
+  // Official Hawaii 4-Site NEXRAD, NOAA MERGEDGC_Last_24hr, County/State GIS & Standardized API Health
+  val nexradState: NexradRadarUiState = NexradRadarUiState(),
+  val useMerged24hSatellite: Boolean = false,
+  val mergedSatMinutesAgo: Int = 0,
+  val selectedCountyJurisdiction: HawaiiCountyJurisdiction = HawaiiCountyJurisdiction.HAWAII_COUNTY,
+  val countyGisLayers: List<CountyGisOperationalLayer> = HawaiiOfficialDataAdapters.defaultCountyOperationalLayers(),
+  val femaDisasters: List<FemaDisasterSummary> = emptyList(),
+  val nwsGridpointSummary: NwsGridpointSummary? = null,
+  val adsbProviderMode: AdsbProviderMode = AdsbProviderMode.AUTO_FAILOVER,
+  val providerHealthList: List<ProviderHealthTelemetry> = HawaiiOfficialDataAdapters.buildInitialProviderHealthMap(),
+  val isProbingProviderHealth: Boolean = false,
 )
 
 fun defaultInitialAttributions(): List<LayerAttribution> {
@@ -465,6 +495,9 @@ data class SecretVaultUiState(
 
   val hasGoogleMapsApiKey: Boolean
     get() = entryForSlot(PreWiredSecretSlot.GOOGLE_MAPS_API_KEY)?.secretValue?.isNotBlank() == true
+
+  val hasAdsbExchangeApiKey: Boolean
+    get() = entryForSlot(PreWiredSecretSlot.ADSB_EXCHANGE_API_KEY)?.secretValue?.isNotBlank() == true
 }
 
 class ForensicViewModel(application: Application) : AndroidViewModel(application) {
@@ -473,6 +506,8 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   private val airspaceRepo by lazy { HawaiiAirspaceRepository() }
   private val webcamsRepo by lazy { HawaiiWebcamsRepository() }
   private val adsbRepo by lazy { OpenSkyAdsbRepository() }
+  private val multiAdsbRepo by lazy { MultiProviderAdsbRepository(adsbRepo) }
+  private val officialAdapters by lazy { HawaiiOfficialDataAdapters() }
   private val nwsAlertsRepo by lazy { NwsHawaiiAlertsRepository() }
   private val hdotRepo by lazy { HdotGoAkamaiRepository() }
   private val stacSim by lazy { AiVectorSimulator() }
@@ -536,6 +571,7 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   private var gpsJob: Job? = null
   private var sensorJob: Job? = null
   private var adsbPollingJob: Job? = null
+  private var nexradLoopJob: Job? = null
   private var viewportSaveJob: Job? = null
   private var radarPrefsSaveJob: Job? = null
 
@@ -592,19 +628,19 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   }
 
   private fun initGroundOpsSubsystem() {
-    viewModelScope.launch {
-      withContext(Dispatchers.IO) {
-        crdtEngine.seedBaselineIfEmpty()
-      }
+    // Launch GroundOps database, crypto, COOP state machine, and transport collectors off the
+    // main thread so lazy initialization never stalls initial SurfaceSyncGroup frame rendering.
+    viewModelScope.launch(Dispatchers.IO) {
+      crdtEngine.seedBaselineIfEmpty()
       transportManager.refreshLinkTelemetry(stayBehindMachine.state.value.posture)
     }
-    viewModelScope.launch {
+    viewModelScope.launch(Dispatchers.IO) {
       stayBehindMachine.state.collect { coop ->
         _uiState.update { it.copy(coopState = coop) }
         transportManager.refreshLinkTelemetry(coop.posture)
       }
     }
-    viewModelScope.launch {
+    viewModelScope.launch(Dispatchers.IO) {
       transportManager.snapshot.collect { snap ->
         _uiState.update { cur ->
           val anomalies = AiSocialScraperEngine.buildDigitalTrafficAnomalies(
@@ -621,17 +657,17 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
         }
       }
     }
-    viewModelScope.launch {
+    viewModelScope.launch(Dispatchers.IO) {
       groundOpsDb.outboxDao().observePendingCount().collect { count ->
         _uiState.update { it.copy(pendingOutboxCount = count) }
       }
     }
-    viewModelScope.launch {
+    viewModelScope.launch(Dispatchers.IO) {
       groundOpsDb.crdtLedgerDao().observeAllHubInventories().collect { summaries ->
         _uiState.update { it.copy(hubInventories = summaries) }
       }
     }
-    viewModelScope.launch {
+    viewModelScope.launch(Dispatchers.IO) {
       groundOpsDb.crdtLedgerDao().observeAllRegisters().collect { regs ->
         _uiState.update { it.copy(hubRegisters = regs) }
       }
@@ -948,10 +984,11 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
 
   fun toggleThemePosture() {
     val next = when (_uiState.value.themePosture) {
-      ThemePosture.WARM_LIGHT -> ThemePosture.VOLCANIC_DARK
-      ThemePosture.VOLCANIC_DARK -> ThemePosture.OLED_TACTICAL
+      ThemePosture.SPACE_FORCE_GALACTIC -> ThemePosture.OLED_TACTICAL
       ThemePosture.OLED_TACTICAL -> ThemePosture.WARM_LIGHT
-      ThemePosture.SYSTEM -> ThemePosture.VOLCANIC_DARK
+      ThemePosture.WARM_LIGHT -> ThemePosture.VOLCANIC_DARK
+      ThemePosture.VOLCANIC_DARK -> ThemePosture.SPACE_FORCE_GALACTIC
+      ThemePosture.SYSTEM -> ThemePosture.SPACE_FORCE_GALACTIC
     }
     setThemePosture(next)
   }
@@ -1018,13 +1055,16 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun setFullScreenMap(enabled: Boolean) {
-    _uiState.value = _uiState.value.copy(
-      isFullScreenMap = enabled,
-      isFullScreenRoundtable = if (enabled) false else _uiState.value.isFullScreenRoundtable,
-      isMapHudVisible = true,
-      isControlsCollapsed = if (!enabled) false else _uiState.value.isControlsCollapsed,
-      arModeEnabled = if (!enabled) false else _uiState.value.arModeEnabled,
-    )
+    _uiState.update { cur ->
+      cur.copy(
+        isFullScreenMap = enabled,
+        isFullScreenRoundtable = if (enabled) false else cur.isFullScreenRoundtable,
+        isMapHudVisible = true,
+        isControlsCollapsed = if (!enabled) false else cur.isControlsCollapsed,
+        arModeEnabled = if (!enabled) false else cur.arModeEnabled,
+        nexradState = if (!enabled) cur.nexradState.copy(isLoopPlaying = false) else cur.nexradState,
+      )
+    }
     if (enabled) {
       startSensorFusion()
       syncAdsbPollingLoop()
@@ -1032,6 +1072,7 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     } else {
       stopSensorFusion()
       stopAdsbPollingLoop()
+      stopNexradLoopPlayback()
     }
   }
 
@@ -1091,25 +1132,19 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     }.toString()
 
     viewModelScope.launch {
-      _uiState.value = _uiState.value.copy(
-        copilotState = CopilotUiState.Streaming("Connecting to Gemini...", 0),
-      )
+      _uiState.update { it.copy(copilotState = CopilotUiState.Streaming("Connecting to Gemini...", 0)) }
       copilotService.runCopilotQuery(
         operatorPrompt = prompt,
         mapContextJson = contextJson,
         onProgress = { label, chars ->
-          _uiState.value = _uiState.value.copy(
-            copilotState = CopilotUiState.Streaming(label, chars),
-          )
+          _uiState.update { it.copy(copilotState = CopilotUiState.Streaming(label, chars)) }
         },
       ).onSuccess { response ->
-        _uiState.value = _uiState.value.copy(
-          copilotState = CopilotUiState.Success(response),
-        )
+        _uiState.update { it.copy(copilotState = CopilotUiState.Success(response)) }
       }.onFailure { err ->
-        _uiState.value = _uiState.value.copy(
-          copilotState = CopilotUiState.Error(err.message ?: "Unable to reach Firebase AI Logic."),
-        )
+        _uiState.update {
+          it.copy(copilotState = CopilotUiState.Error(err.message ?: "Unable to reach Firebase AI Logic."))
+        }
       }
     }
   }
@@ -1230,18 +1265,28 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun toggleLayer(layer: GeospatialLayerType) {
-    val current = _uiState.value.activeLayers
-    val enabling = layer !in current
-    val next = if (enabling) current + layer else current - layer
-    _uiState.value = _uiState.value.copy(
-      activeLayers = next,
-      selectedAdsbIcao24 = if (layer == GeospatialLayerType.ADSB_TRAFFIC && !enabling) {
-        null
-      } else {
-        _uiState.value.selectedAdsbIcao24
-      },
-    )
+    var enabling = false
+    _uiState.update { cur ->
+      enabling = layer !in cur.activeLayers
+      val next = if (enabling) cur.activeLayers + layer else cur.activeLayers - layer
+      cur.copy(
+        activeLayers = next,
+        selectedAdsbIcao24 = if (layer == GeospatialLayerType.ADSB_TRAFFIC && !enabling) {
+          null
+        } else {
+          cur.selectedAdsbIcao24
+        },
+        nexradState = if (layer == GeospatialLayerType.DOPPLER_RADAR && !enabling) {
+          cur.nexradState.copy(isLoopPlaying = false)
+        } else {
+          cur.nexradState
+        },
+      )
+    }
     persistDisplayPrefs()
+    if (layer == GeospatialLayerType.DOPPLER_RADAR && !enabling) {
+      stopNexradLoopPlayback()
+    }
     if (layer == GeospatialLayerType.ADSB_TRAFFIC) {
       if (enabling && _uiState.value.isFullScreenMap) {
         if (_uiState.value.adsbAutoRefreshEnabled) {
@@ -1290,7 +1335,7 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     if (gpsJob?.isActive == true) return
     _uiState.update { it.copy(isTrackingGps = true) }
     gpsJob = viewModelScope.launch {
-      runCatching {
+      try {
         locationTracker.observeLocationFixes().collect { fix ->
           _uiState.update { cur ->
             cur.copy(
@@ -1299,7 +1344,9 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
             )
           }
         }
-      }.onFailure {
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
         _uiState.update { it.copy(isTrackingGps = false) }
       }
     }
@@ -1314,10 +1361,14 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   fun startSensorFusion() {
     if (sensorJob?.isActive == true) return
     sensorJob = viewModelScope.launch {
-      runCatching {
+      try {
         orientationTracker.observeOrientation().collect { sample ->
           _uiState.update { it.copy(sensorSample = sample) }
         }
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
+        // Sensor unavailable on device/emulator; remain gracefully idle
       }
     }
   }
@@ -1362,12 +1413,12 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch {
       geoVault.saveSnapshot(snapshot)
         .onSuccess { status ->
-          _uiState.value = _uiState.value.copy(vaultStatus = status)
+          _uiState.update { it.copy(vaultStatus = status) }
         }
         .onFailure { err ->
-          _uiState.value = _uiState.value.copy(
-            vaultStatus = VaultOperationStatus(false, false, err.message ?: "Vault encryption failed."),
-          )
+          _uiState.update {
+            it.copy(vaultStatus = VaultOperationStatus(false, false, err.message ?: "Vault encryption failed."))
+          }
         }
     }
   }
@@ -1718,49 +1769,54 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   }
 
   fun selectSatelliteLayer(layer: SatelliteImageryLayer) {
-    _uiState.value = _uiState.value.copy(
-      selectedSatelliteLayer = layer,
-      satelliteCacheBuster = System.currentTimeMillis(),
-    )
+    _uiState.update {
+      it.copy(
+        selectedSatelliteLayer = layer,
+        satelliteCacheBuster = System.currentTimeMillis(),
+      )
+    }
   }
 
   fun selectGoesBand(band: NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand) {
-    _uiState.value = _uiState.value.copy(
-      selectedGoesBand = band,
-      satelliteCacheBuster = System.currentTimeMillis(),
-    )
+    _uiState.update {
+      it.copy(
+        selectedGoesBand = band,
+        satelliteCacheBuster = System.currentTimeMillis(),
+      )
+    }
   }
 
   fun refreshSatelliteImagery() {
-    _uiState.value = _uiState.value.copy(satelliteCacheBuster = System.currentTimeMillis())
+    _uiState.update { it.copy(satelliteCacheBuster = System.currentTimeMillis()) }
   }
 
   fun selectDopplerSite(site: HawaiiDopplerUrlBuilder.RadarSite) {
-    _uiState.value = _uiState.value.copy(
-      selectedDopplerSite = site,
-      dopplerCacheBuster = System.currentTimeMillis(),
-    )
+    _uiState.update {
+      it.copy(
+        selectedDopplerSite = site,
+        dopplerCacheBuster = System.currentTimeMillis(),
+      )
+    }
     persistRadarAndTrafficPrefs()
   }
 
   fun setDopplerOpacity(opacity: Float) {
-    _uiState.value = _uiState.value.copy(dopplerOpacity = opacity.coerceIn(0.2f, 0.95f))
+    _uiState.update { it.copy(dopplerOpacity = opacity.coerceIn(0.2f, 0.95f)) }
     persistRadarAndTrafficPrefs()
   }
 
   fun refreshDopplerRadar() {
-    _uiState.value = _uiState.value.copy(dopplerCacheBuster = System.currentTimeMillis())
+    _uiState.update { it.copy(dopplerCacheBuster = System.currentTimeMillis()) }
   }
 
   fun toggleAdsbAutoRefresh() {
-    val next = !_uiState.value.adsbAutoRefreshEnabled
-    _uiState.value = _uiState.value.copy(adsbAutoRefreshEnabled = next)
+    _uiState.update { it.copy(adsbAutoRefreshEnabled = !it.adsbAutoRefreshEnabled) }
     persistRadarAndTrafficPrefs()
     syncAdsbPollingLoop()
   }
 
   fun selectAdsbTrack(icao24: String?) {
-    _uiState.value = _uiState.value.copy(selectedAdsbIcao24 = icao24)
+    _uiState.update { it.copy(selectedAdsbIcao24 = icao24) }
   }
 
   fun centerOnAdsbTrack(track: AdsbTrack) {
@@ -1831,8 +1887,16 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
 
   private suspend fun refreshAdsbTrafficInternal() {
     if (_uiState.value.isLoadingAdsb) return
+    val curState = _uiState.value
+    val adsbxKey = curState.secretVaultState
+      .entryForSlot(PreWiredSecretSlot.ADSB_EXCHANGE_API_KEY)
+      ?.secretValue
     _uiState.update { it.copy(isLoadingAdsb = true, adsbStatusNote = null) }
-    adsbRepo.fetchHawaiiTraffic()
+    val (res, telemetry) = multiAdsbRepo.fetchWithFailover(
+      mode = curState.adsbProviderMode,
+      adsbExchangeApiKey = adsbxKey,
+    )
+    res
       .onSuccess { tracks ->
         _uiState.update { cur ->
           val selected = cur.selectedAdsbIcao24
@@ -1842,7 +1906,8 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
             isLoadingAdsb = false,
             adsbLastUpdatedEpochMs = System.currentTimeMillis(),
             selectedAdsbIcao24 = if (stillExists) selected else null,
-            adsbStatusNote = "${tracks.size} live ADS-B aircraft in Hawaiʻi box.",
+            adsbStatusNote = "${tracks.size} live ADS-B aircraft (${tracks.firstOrNull()?.sourceProvider ?: "OpenSky"}).",
+            providerHealthList = mergeProviderHealth(cur.providerHealthList, listOf(telemetry)),
           )
         }
       }
@@ -1850,7 +1915,8 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { cur ->
           cur.copy(
             isLoadingAdsb = false,
-            adsbStatusNote = "OpenSky offline (${err.message ?: "network error"}).",
+            adsbStatusNote = "ADS-B offline (${err.message ?: "network error"}).",
+            providerHealthList = mergeProviderHealth(cur.providerHealthList, listOf(telemetry)),
           )
         }
       }
@@ -1881,13 +1947,13 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
 
   fun fetchStacObservations() {
     viewModelScope.launch {
-      _uiState.value = _uiState.value.copy(isLoadingStac = true, stacError = null)
+      _uiState.update { it.copy(isLoadingStac = true, stacError = null) }
       stacSim.fetchPunaStacItems()
         .onSuccess { items ->
-          _uiState.value = _uiState.value.copy(stacItems = items, isLoadingStac = false)
+          _uiState.update { it.copy(stacItems = items, isLoadingStac = false) }
         }
         .onFailure { err ->
-          _uiState.value = _uiState.value.copy(isLoadingStac = false, stacError = err.message)
+          _uiState.update { it.copy(isLoadingStac = false, stacError = err.message) }
         }
     }
   }
@@ -1974,36 +2040,237 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     setSplitMode(next)
   }
 
-  fun expandQuadPane(pane: OperationalQuadPane) {
+  fun toggleQuadSyncLock() {
     _uiState.update { cur ->
-      val boostedLayers = when (pane) {
-        OperationalQuadPane.TRANSPORTATION_UL -> cur.activeLayers + setOf(
-          GeospatialLayerType.WEBCAM_MARKERS,
-          GeospatialLayerType.TOPO_TERRAIN,
-        )
-        OperationalQuadPane.AVIATION_UR -> cur.activeLayers + setOf(
-          GeospatialLayerType.AIRSPACE_ZONES,
-          GeospatialLayerType.ADSB_TRAFFIC,
-        )
-        OperationalQuadPane.SATELLITE_LL -> cur.activeLayers + setOf(
-          GeospatialLayerType.SATELLITE_GIBS,
-        )
-        OperationalQuadPane.WEATHER_LR -> cur.activeLayers + setOf(
-          GeospatialLayerType.DOPPLER_RADAR,
-          GeospatialLayerType.LIGHTNING_CELLS,
-        )
-      }
+      cur.copy(quadSyncLocked = !cur.quadSyncLocked)
+    }
+  }
+
+  fun updateQuadPaneViewport(
+    pane: OperationalQuadPane,
+    lat: Double,
+    lon: Double,
+    zoom: Float,
+    rotation: Float,
+  ) {
+    _uiState.update { cur ->
       cur.copy(
-        splitMode = MapSplitMode.SINGLE,
-        activeLayers = boostedLayers,
-        trafficConfig = if (pane == OperationalQuadPane.TRANSPORTATION_UL) {
-          cur.trafficConfig.copy(enabled = true)
-        } else {
-          cur.trafficConfig
+        quadPaneStates = QuadPaneStateReducer.updateViewport(
+          states = cur.quadPaneStates,
+          pane = pane,
+          lat = lat,
+          lon = lon,
+          zoom = zoom,
+          rotation = rotation,
+          syncLocked = cur.quadSyncLocked,
+        ),
+      )
+    }
+  }
+
+  fun zoomQuadPane(pane: OperationalQuadPane, deltaZoom: Float) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.zoomPane(
+          states = cur.quadPaneStates,
+          pane = pane,
+          deltaZoom = deltaZoom,
+          syncLocked = cur.quadSyncLocked,
+        ),
+      )
+    }
+  }
+
+  fun syncOtherQuadPanesTo(pane: OperationalQuadPane) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.syncAllCamerasToPane(cur.quadPaneStates, pane),
+      )
+    }
+  }
+
+  fun resetQuadPane(pane: OperationalQuadPane) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.resetPane(cur.quadPaneStates, pane),
+      )
+    }
+  }
+
+  fun resetAllQuadPanes() {
+    _uiState.update { cur ->
+      cur.copy(quadPaneStates = QuadPaneStateReducer.resetAllPanes())
+    }
+  }
+
+  fun setQuadPaneBaseLayer(pane: OperationalQuadPane, baseLayer: BaseMapLayerType) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(baseLayer = baseLayer)
         },
       )
     }
+  }
+
+  fun toggleQuadPaneLayer(pane: OperationalQuadPane, layer: GeospatialLayerType) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.toggleLayer(cur.quadPaneStates, pane, layer),
+      )
+    }
+  }
+
+  fun setQuadPaneSatelliteLayer(pane: OperationalQuadPane, layer: SatelliteImageryLayer) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(
+            selectedSatelliteLayer = layer,
+            activeLayers = state.activeLayers + GeospatialLayerType.SATELLITE_GIBS,
+          )
+        },
+      )
+    }
+  }
+
+  fun setQuadPaneGoesBand(pane: OperationalQuadPane, band: NoaaGoesSatelliteUrlBuilder.GoesHawaiiBand) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(
+            selectedSatelliteLayer = SatelliteImageryLayer.NOAA_GOES_WEST_VIS,
+            selectedGoesBand = band,
+            useMerged24hSatellite = false,
+            activeLayers = state.activeLayers + GeospatialLayerType.SATELLITE_GIBS,
+          )
+        },
+      )
+    }
+  }
+
+  fun setQuadPaneUseMerged24hSatellite(pane: OperationalQuadPane, enabled: Boolean) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(
+            useMerged24hSatellite = enabled,
+            activeLayers = if (enabled) state.activeLayers + GeospatialLayerType.SATELLITE_GIBS else state.activeLayers,
+          )
+        },
+      )
+    }
+  }
+
+  fun setQuadPaneDopplerProduct(pane: OperationalQuadPane, product: DopplerRadarProduct) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(
+            selectedDopplerProduct = product,
+            activeLayers = state.activeLayers + GeospatialLayerType.DOPPLER_RADAR,
+          )
+        },
+      )
+    }
+  }
+
+  fun setQuadPaneNexradProduct(pane: OperationalQuadPane, product: NexradProductCode) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(
+            nexradProductCode = product,
+            activeLayers = state.activeLayers + GeospatialLayerType.DOPPLER_RADAR,
+          )
+        },
+      )
+    }
+  }
+
+  fun toggleQuadPaneNexradSite(pane: OperationalQuadPane, site: HawaiiNexradSite) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.toggleNexradSite(cur.quadPaneStates, pane, site),
+      )
+    }
+  }
+
+  fun toggleQuadPaneTraffic(pane: OperationalQuadPane) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(trafficEnabled = !state.trafficEnabled)
+        },
+      )
+    }
+  }
+
+  fun toggleQuadPaneEmergencyNodes(pane: OperationalQuadPane) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(showEmergencyNodes = !state.showEmergencyNodes)
+        },
+      )
+    }
+  }
+
+  fun toggleQuadPaneAirports(pane: OperationalQuadPane) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(showAirports = !state.showAirports)
+        },
+      )
+    }
+  }
+
+  fun toggleQuadPaneNwsAlerts(pane: OperationalQuadPane) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(showNwsAlerts = !state.showNwsAlerts)
+        },
+      )
+    }
+  }
+
+  fun toggleQuadPaneGoAkamaiCameras(pane: OperationalQuadPane) {
+    _uiState.update { cur ->
+      cur.copy(
+        quadPaneStates = QuadPaneStateReducer.updatePane(cur.quadPaneStates, pane) { state ->
+          state.copy(showGoAkamaiCameras = !state.showGoAkamaiCameras)
+        },
+      )
+    }
+  }
+
+  fun expandQuadPane(pane: OperationalQuadPane) {
+    _uiState.update { cur ->
+      val paneState = QuadPaneStateReducer.stateFor(cur.quadPaneStates, pane)
+      cur.copy(
+        splitMode = MapSplitMode.SINGLE,
+        centerLat = paneState.centerLat,
+        centerLon = paneState.centerLon,
+        zoomLevel = paneState.zoomLevel,
+        rotationDeg = paneState.rotationDeg,
+        baseLayer = paneState.baseLayer,
+        activeLayers = paneState.activeLayers,
+        selectedSatelliteLayer = paneState.selectedSatelliteLayer,
+        selectedGoesBand = paneState.selectedGoesBand,
+        useMerged24hSatellite = paneState.useMerged24hSatellite,
+        selectedDopplerProduct = paneState.selectedDopplerProduct,
+        nexradState = cur.nexradState.copy(
+          enabledSites = paneState.nexradEnabledSites,
+          selectedProduct = paneState.nexradProductCode,
+        ),
+        trafficConfig = cur.trafficConfig.copy(enabled = paneState.trafficEnabled),
+        geofenceAlerts = GeofenceEvaluator.evaluate(paneState.centerLat, paneState.centerLon),
+      )
+    }
     persistDisplayPrefs()
+    syncAdsbPollingLoop()
   }
 
   fun toggleHdotCategory(category: HdotOverlayCategory) {
@@ -2229,6 +2496,171 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Official 4-Site Hawaii NEXRAD, MERGEDGC_Last_24hr, County/State GIS & Health
+  // ---------------------------------------------------------------------------
+
+  fun toggleNexradSite(site: HawaiiNexradSite) {
+    _uiState.update { cur ->
+      val current = cur.nexradState.enabledSites
+      val next = if (site in current && current.size > 1) current - site else current + site
+      cur.copy(nexradState = cur.nexradState.copy(enabledSites = next))
+    }
+  }
+
+  fun selectNexradProduct(product: NexradProductCode) {
+    _uiState.update { cur ->
+      val nextHealth = cur.providerHealthList.map { h ->
+        if (h.source == "IEM-RIDGE") h.copy(productCode = product.code) else h
+      }
+      cur.copy(
+        nexradState = cur.nexradState.copy(selectedProduct = product),
+        providerHealthList = nextHealth,
+      )
+    }
+  }
+
+  fun selectNexradTimeStep(step: NexradRelativeTimeStep) {
+    _uiState.update { cur ->
+      cur.copy(nexradState = cur.nexradState.copy(selectedTimeStep = step))
+    }
+  }
+
+  fun toggleNexradLoopPlayback() {
+    val shouldPlay = !_uiState.value.nexradState.isLoopPlaying
+    nexradLoopJob?.cancel()
+    _uiState.update { cur ->
+      cur.copy(nexradState = cur.nexradState.copy(isLoopPlaying = shouldPlay))
+    }
+    if (shouldPlay) {
+      nexradLoopJob = viewModelScope.launch {
+        while (true) {
+          delay(900L)
+          _uiState.update { cur ->
+            if (!cur.nexradState.isLoopPlaying) return@update cur
+            cur.copy(
+              nexradState = cur.nexradState.copy(
+                selectedTimeStep = cur.nexradState.selectedTimeStep.nextLoopStep(),
+              ),
+            )
+          }
+        }
+      }
+    }
+  }
+
+  private fun stopNexradLoopPlayback() {
+    nexradLoopJob?.cancel()
+    nexradLoopJob = null
+  }
+
+  fun setUseMerged24hSatellite(enabled: Boolean) {
+    _uiState.update { it.copy(useMerged24hSatellite = enabled) }
+  }
+
+  fun setMergedSatMinutesAgo(minutesAgo: Int) {
+    val snapped = ((minutesAgo.coerceIn(0, 24 * 60) + 7) / 15) * 15
+    _uiState.update { it.copy(mergedSatMinutesAgo = snapped, useMerged24hSatellite = true) }
+  }
+
+  fun selectCountyJurisdiction(jurisdiction: HawaiiCountyJurisdiction) {
+    _uiState.update { cur ->
+      val updatedLayers = cur.countyGisLayers.map { layer ->
+        if (layer.jurisdiction == jurisdiction) layer.copy(enabled = true) else layer
+      }
+      cur.copy(
+        selectedCountyJurisdiction = jurisdiction,
+        countyGisLayers = updatedLayers,
+      )
+    }
+    updateViewport(
+      lat = jurisdiction.defaultLat,
+      lon = jurisdiction.defaultLon,
+      zoom = jurisdiction.defaultZoom,
+      rotation = 0f,
+    )
+  }
+
+  fun toggleCountyGisLayer(layerId: String) {
+    _uiState.update { cur ->
+      cur.copy(
+        countyGisLayers = cur.countyGisLayers.map { l ->
+          if (l.id == layerId) l.copy(enabled = !l.enabled) else l
+        },
+      )
+    }
+  }
+
+  fun selectAdsbProviderMode(mode: AdsbProviderMode) {
+    _uiState.update { it.copy(adsbProviderMode = mode) }
+    refreshAdsbTraffic()
+  }
+
+  fun runLiveOfficialApiHealthProbe() {
+    if (_uiState.value.isProbingProviderHealth) return
+    viewModelScope.launch {
+      _uiState.update { it.copy(isProbingProviderHealth = true) }
+      val nowHst = NwsHawaiiAlertsRepository.formatHstTime(System.currentTimeMillis())
+
+      val radarJob = launch {
+        val (stationMap, radarApiHealth) = officialAdapters.fetchAllFourNexradStationStatuses()
+        val (storms, iemHealth) = officialAdapters.fetchIemStormAttributes()
+        val anyOp = stationMap.values.any { it.status == ProviderHealthStatus.OPERATIONAL }
+        _uiState.update { cur ->
+          cur.copy(
+            nexradState = cur.nexradState.copy(
+              stationStatuses = stationMap,
+              stormAttributes = storms,
+              lastRefreshedHst = nowHst,
+              fallbackToGoesIrActive = !anyOp,
+            ),
+            providerHealthList = mergeProviderHealth(cur.providerHealthList, listOf(radarApiHealth, iemHealth)),
+          )
+        }
+      }
+
+      val satJob = launch {
+        val satHealthList = officialAdapters.probeSatelliteEndpointsHealth()
+        _uiState.update { cur ->
+          cur.copy(providerHealthList = mergeProviderHealth(cur.providerHealthList, satHealthList))
+        }
+      }
+
+      val gisJob = launch {
+        val (updatedLayers, countyHealth, stateHealth) = officialAdapters.probeHawaiiCountyAndStateGis(
+          _uiState.value.countyGisLayers,
+        )
+        val (disasters, femaHealth) = officialAdapters.fetchOpenFemaHawaiiDisasters()
+        val grid = officialAdapters.fetchNwsGridpointSummary(_uiState.value.centerLat, _uiState.value.centerLon)
+        _uiState.update { cur ->
+          cur.copy(
+            countyGisLayers = updatedLayers,
+            femaDisasters = disasters.ifEmpty { cur.femaDisasters },
+            nwsGridpointSummary = grid ?: cur.nwsGridpointSummary,
+            providerHealthList = mergeProviderHealth(
+              cur.providerHealthList,
+              listOf(countyHealth, stateHealth, femaHealth),
+            ),
+          )
+        }
+      }
+
+      radarJob.join()
+      satJob.join()
+      gisJob.join()
+      _uiState.update { it.copy(isProbingProviderHealth = false) }
+    }
+  }
+
+  private fun mergeProviderHealth(
+    existing: List<ProviderHealthTelemetry>,
+    updates: List<ProviderHealthTelemetry>,
+  ): List<ProviderHealthTelemetry> {
+    val map = existing.associateBy { it.source }.toMutableMap()
+    updates.forEach { map[it.source] = it }
+    return map.values.toList()
+  }
+
   private fun mergeAttributions(
     existing: List<LayerAttribution>,
     updates: List<LayerAttribution>,
@@ -2243,6 +2675,7 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     gpsJob?.cancel()
     sensorJob?.cancel()
     adsbPollingJob?.cancel()
+    nexradLoopJob?.cancel()
     audioManager.release()
   }
 }

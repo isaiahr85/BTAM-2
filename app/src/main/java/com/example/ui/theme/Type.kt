@@ -28,8 +28,13 @@ val JetBrainsMonoFontFamily = FontFamily(
   Font(R.font.jetbrains_mono, FontWeight.Bold),
 )
 
-// Retained aliases for any modules referencing prior family names
-val SpaceGroteskFontFamily = PlusJakartaSansFontFamily
+val SpaceGroteskFontFamily = FontFamily(
+  Font(R.font.space_grotesk, FontWeight.Normal),
+  Font(R.font.space_grotesk, FontWeight.Medium),
+  Font(R.font.space_grotesk, FontWeight.SemiBold),
+  Font(R.font.space_grotesk, FontWeight.Bold),
+)
+
 val InterFontFamily = DmSansFontFamily
 
 enum class TextScalePreset(val label: String, val multiplier: Float) {
@@ -40,44 +45,46 @@ enum class TextScalePreset(val label: String, val multiplier: Float) {
 
 val Typography = Typography(
   displaySmall = TextStyle(
-    fontFamily = PlusJakartaSansFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 28.sp,
     lineHeight = 34.sp,
-    letterSpacing = (-0.4).sp,
+    letterSpacing = (-0.3).sp,
   ),
   headlineMedium = TextStyle(
-    fontFamily = PlusJakartaSansFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 24.sp,
     lineHeight = 30.sp,
-    letterSpacing = (-0.25).sp,
+    letterSpacing = (-0.2).sp,
   ),
   headlineSmall = TextStyle(
-    fontFamily = PlusJakartaSansFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 20.sp,
     lineHeight = 26.sp,
-    letterSpacing = (-0.15).sp,
+    letterSpacing = 0.sp,
   ),
   titleLarge = TextStyle(
-    fontFamily = PlusJakartaSansFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 18.sp,
     lineHeight = 24.sp,
+    letterSpacing = 0.1.sp,
   ),
   titleMedium = TextStyle(
-    fontFamily = PlusJakartaSansFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 15.sp,
     lineHeight = 21.sp,
+    letterSpacing = 0.15.sp,
   ),
   titleSmall = TextStyle(
-    fontFamily = PlusJakartaSansFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 13.sp,
     lineHeight = 18.sp,
-    letterSpacing = 0.2.sp,
+    letterSpacing = 0.35.sp,
   ),
   bodyLarge = TextStyle(
     fontFamily = DmSansFontFamily,
@@ -98,21 +105,24 @@ val Typography = Typography(
     lineHeight = 17.sp,
   ),
   labelLarge = TextStyle(
-    fontFamily = PlusJakartaSansFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 13.sp,
     lineHeight = 18.sp,
+    letterSpacing = 0.3.sp,
   ),
   labelMedium = TextStyle(
     fontFamily = JetBrainsMonoFontFamily,
     fontWeight = FontWeight.Medium,
     fontSize = 11.sp,
     lineHeight = 15.sp,
+    letterSpacing = 0.3.sp,
   ),
   labelSmall = TextStyle(
     fontFamily = JetBrainsMonoFontFamily,
     fontWeight = FontWeight.Normal,
     fontSize = 10.sp,
     lineHeight = 14.sp,
+    letterSpacing = 0.3.sp,
   ),
 )

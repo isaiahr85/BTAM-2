@@ -98,23 +98,33 @@ fun AuthScreen(
     }
   }
 
+  val layout = com.example.ui.theme.LocalAdaptiveLayout.current
+  val isDark = com.example.ui.theme.LocalIsDarkThemePosture.current
+  val bgColor = MaterialTheme.colorScheme.background
+  val primaryGlow = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.05f)
+
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background)
+      .background(
+        androidx.compose.ui.graphics.Brush.radialGradient(
+          colors = listOf(primaryGlow, bgColor),
+        ),
+      )
+      .background(bgColor.copy(alpha = if (isDark) 0.72f else 0.94f))
       .windowInsetsPadding(WindowInsets.safeDrawing),
     contentAlignment = Alignment.Center,
   ) {
     Column(
       modifier = Modifier
-        .widthIn(max = 560.dp)
+        .widthIn(max = if (layout.isExpanded) 1040.dp else 560.dp)
         .fillMaxSize()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 18.dp, vertical = 18.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+        .padding(horizontal = layout.contentHorizontalPadding, vertical = 18.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      // Crisp Centered AlohaIsaiah (AI) Brand Wordmark above Starting Role Wheel
+      // Crisp Centered AlohaIsaiah (AI) Brand Wordmark
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -153,121 +163,166 @@ fun AuthScreen(
         )
       }
 
-      // Starting App Wheel: Large Circular Roundtable Emblem for Role Selection & Login
-      VeriScopeEmblemWheel(
-        activeRole = localRole,
-        wheelMode = EmblemWheelMode.ROLE_SELECTOR,
-        isLoginMode = true,
-        onSelectRole = { handleSelectRole(it) },
-        onSelectMode = {},
-        onSelectSitemapSpoke = {},
-        onCenterEmblemClick = { launchGoogleSignIn() },
-        modifier = Modifier.testTag("auth_emblem_wheel"),
-      )
-
-      if (!statusMessage.isNullOrBlank()) {
-        Surface(
-          color = MaterialTheme.colorScheme.secondaryContainer,
-          shape = RoundedCornerShape(12.dp),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text(
-            text = statusMessage.orEmpty(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(12.dp),
+      com.example.ui.theme.AdaptiveTwoPaneLayout(
+        leftWeight = 1.05f,
+        rightWeight = 0.95f,
+        spacing = 24.dp,
+        modifier = if (layout.isExpanded) Modifier.testTag("auth_tablet_two_pane") else Modifier,
+        left = {
+          VeriScopeEmblemWheel(
+            activeRole = localRole,
+            wheelMode = EmblemWheelMode.ROLE_SELECTOR,
+            isLoginMode = true,
+            onSelectRole = { handleSelectRole(it) },
+            onSelectMode = {},
+            onSelectSitemapSpoke = {},
+            onCenterEmblemClick = { launchGoogleSignIn() },
+            modifier = Modifier.testTag("auth_emblem_wheel"),
           )
-        }
-      }
+        },
+        right = {
+          Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            if (layout.isExpanded) {
+              Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Column(
+                  modifier = Modifier.padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Text(
+                    text = "MISSION ACCESS BRIEF",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary,
+                  )
+                  Text(
+                    text = localRole.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
+                  Text(
+                    text = localRole.heroDescription,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            }
 
-      // Primary Google Sign-In CTA dynamically tailored to the selected roundtable role
-      Button(
-        onClick = { launchGoogleSignIn() },
-        enabled = !isSigningIn,
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(
-          containerColor = localRole.tone.badgeTint,
-          contentColor = androidx.compose.ui.graphics.Color.White,
-        ),
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(54.dp)
-          .clip(RoundedCornerShape(14.dp))
-          .testTag("google_sign_in_button"),
-      ) {
-        if (isSigningIn) {
-          CircularProgressIndicator(
-            modifier = Modifier.size(20.dp),
-            strokeWidth = 2.dp,
-            color = androidx.compose.ui.graphics.Color.White,
-          )
-          Spacer(Modifier.width(10.dp))
-          Text("Authenticating as ${localRole.shortLabel}...")
-        } else {
-          Icon(
-            imageVector = Icons.Filled.AccountCircle,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-          )
-          Spacer(Modifier.width(8.dp))
-          Text(
-            text = "Continue as ${localRole.shortLabel} · Google Sign-In",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-          )
-        }
-      }
+            if (!statusMessage.isNullOrBlank()) {
+              Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text(
+                  text = statusMessage.orEmpty(),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSecondaryContainer,
+                  modifier = Modifier.padding(12.dp),
+                )
+              }
+            }
 
-      // Unauthenticated Anonymous Bystander entry — zero sign-in, zero identity collected
-      OutlinedButton(
-        onClick = onOpenAnonymousBystanderReport,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-        modifier = Modifier
-          .fillMaxWidth()
-          .heightIn(min = 50.dp)
-          .testTag("open_anonymous_bystander_button"),
-      ) {
-        Icon(
-          imageVector = Icons.Filled.PrivacyTip,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-          text = "Report a Concern Anonymously (Zero Data Collected)",
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = FontWeight.SemiBold,
-          textAlign = TextAlign.Center,
-        )
-      }
+            // Primary Google Sign-In CTA dynamically tailored to the selected roundtable role
+            Button(
+              onClick = { launchGoogleSignIn() },
+              enabled = !isSigningIn,
+              shape = RoundedCornerShape(14.dp),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = if (isDark) MaterialTheme.colorScheme.primary else localRole.tone.badgeTint,
+                contentColor = if (isDark) MaterialTheme.colorScheme.onPrimary else androidx.compose.ui.graphics.Color.White,
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .testTag("google_sign_in_button"),
+            ) {
+              if (isSigningIn) {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(20.dp),
+                  strokeWidth = 2.dp,
+                  color = if (isDark) MaterialTheme.colorScheme.onPrimary else androidx.compose.ui.graphics.Color.White,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("Authenticating as ${localRole.shortLabel}...")
+              } else {
+                Icon(
+                  imageVector = Icons.Filled.AccountCircle,
+                  contentDescription = null,
+                  modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                  text = "Continue as ${localRole.shortLabel} · Google Sign-In",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                )
+              }
+            }
 
-      TextButton(
-        onClick = onOpenDisclosures,
-        modifier = Modifier
-          .heightIn(min = 48.dp)
-          .testTag("auth_open_disclosures_button"),
-      ) {
-        Icon(
-          imageVector = Icons.Filled.Gavel,
-          contentDescription = null,
-          modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-          text = stringResource(R.string.open_disclosures_cta),
-          style = MaterialTheme.typography.labelMedium,
-          fontWeight = FontWeight.SemiBold,
-        )
-      }
+            // Unauthenticated Anonymous Bystander entry — zero sign-in, zero identity collected
+            OutlinedButton(
+              onClick = onOpenAnonymousBystanderReport,
+              shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)),
+              modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 50.dp)
+                .testTag("open_anonymous_bystander_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.PrivacyTip,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(Modifier.width(8.dp))
+              Text(
+                text = "Report a Concern Anonymously (Zero Data Collected)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+              )
+            }
 
-      Text(
-        text = "You can switch roles or open the full Sitemap Wheel anytime from the circular emblem.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+            TextButton(
+              onClick = onOpenDisclosures,
+              modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("auth_open_disclosures_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Gavel,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(Modifier.width(6.dp))
+              Text(
+                text = stringResource(R.string.open_disclosures_cta),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+              )
+            }
+
+            Text(
+              text = "You can switch roles or open the full Sitemap Wheel anytime from the circular emblem.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.Center,
+            )
+          }
+        },
       )
     }
   }

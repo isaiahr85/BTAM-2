@@ -170,212 +170,244 @@ fun MalamaCommandOverviewPanel(
   onOpenRolePrimaryAction: () -> Unit = { onSelectCommandTab(forensicState.activeRole.primaryCommandTab) },
 ) {
   val activeRole = forensicState.activeRole
+  val adaptiveLayout = com.example.ui.theme.LocalAdaptiveLayout.current
 
   Column(
     modifier = Modifier
       .fillMaxWidth()
       .testTag("malama_overview_panel"),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    // 1. Large Circular Emblem Hub Wheel: Dual-Mode Main Dashboard Sitemap & Role Selector
-    VeriScopeEmblemWheel(
-      activeRole = activeRole,
-      wheelMode = forensicState.emblemWheelMode,
-      isLoginMode = false,
-      onSelectRole = onSelectRole,
-      onSelectMode = onSelectWheelMode,
-      onSelectSitemapSpoke = onSelectSitemapSpoke,
-      onCenterEmblemClick = onOpenRolePrimaryAction,
-      modifier = Modifier.testTag("dashboard_emblem_wheel"),
-    )
+    com.example.ui.theme.AdaptiveTwoPaneLayout(
+      leftWeight = 0.96f,
+      rightWeight = 1.04f,
+      spacing = 18.dp,
+      modifier = if (adaptiveLayout.isExpanded) Modifier.testTag("overview_tablet_two_pane") else Modifier,
+      left = {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          // 1. Large Circular Emblem Hub Wheel: Dual-Mode Main Dashboard Sitemap & Role Selector
+          VeriScopeEmblemWheel(
+            activeRole = activeRole,
+            wheelMode = forensicState.emblemWheelMode,
+            isLoginMode = false,
+            onSelectRole = onSelectRole,
+            onSelectMode = onSelectWheelMode,
+            onSelectSitemapSpoke = onSelectSitemapSpoke,
+            onCenterEmblemClick = onOpenRolePrimaryAction,
+            modifier = Modifier.testTag("dashboard_emblem_wheel"),
+          )
 
-    // 2. Role-Tailored Mountain & Pacific Wave Hero Card
-    MalamaMountainWaveHeroCard(
-      title = activeRole.heroHeadline,
-      leadLine = activeRole.heroLeadLine,
-      description = activeRole.heroDescription,
-      ctaLabel = activeRole.heroCtaLabel,
-      onCtaClick = onOpenRolePrimaryAction,
-      ctaTestTag = "overview_join_roundtable_button",
-    )
-
-    // 3. Signature 2x2 Island Tonal Grid (mirrors the attached mockup exactly)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        IslandSignatureTile(
-          title = "14 Care Circles",
-          subtitle = "Active Big Island roundtables",
-          icon = Icons.Filled.Diversity3,
-          tone = IslandTone.SAGE,
-          onClick = { onSelectCommandTab(CommandSubTab.COMMUNITY_CARE) },
-          modifier = Modifier.weight(1f),
-          testTagName = "overview_tile_care_circles",
-        )
-        IslandSignatureTile(
-          title = "Watch & AI Scraper",
-          subtitle = "Anti-terror & traffic monitor",
-          icon = Icons.Filled.Shield,
-          tone = IslandTone.KOA,
-          onClick = { onSelectCommandTab(CommandSubTab.WATCH_OPS) },
-          modifier = Modifier.weight(1f),
-          testTagName = "overview_tile_watch_ops",
-        )
-      }
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        IslandSignatureTile(
-          title = "Orchidland DICM",
-          subtitle = "Network & resilience map",
-          icon = Icons.Filled.Hub,
-          tone = IslandTone.PACIFIC,
-          onClick = { onSelectCommandTab(CommandSubTab.DICM) },
-          modifier = Modifier.weight(1f),
-          testTagName = "overview_tile_dicm",
-        )
-        IslandSignatureTile(
-          title = "Community Care",
-          subtitle = "Resources, shield & youth care",
-          icon = Icons.Filled.VolunteerActivism,
-          tone = IslandTone.LEHUA,
-          onClick = { onSelectCommandTab(CommandSubTab.COMMUNITY_CARE) },
-          modifier = Modifier.weight(1f),
-          testTagName = "overview_tile_resources",
-        )
-      }
-    }
-
-    // 4. PREVENTION & COLLABORATION editorial action rows
-    EditorialSectionEyebrow("Prevention & Collaboration")
-
-    EditorialActionRowCard(
-      title = "Multi-Agency Watch & AI Social Scraper",
-      subtitle = "Monitor live public feeds, digital traffic & RF anomalies, Gemini briefings, and zero-PII bystander intake.",
-      icon = Icons.Filled.Shield,
-      tone = IslandTone.SAGE,
-      onClick = { onSelectCommandTab(CommandSubTab.WATCH_OPS) },
-      testTagName = "overview_action_watch_ops",
-    )
-
-    EditorialActionRowCard(
-      title = "GroundOps Tactical HUD & 4-Tier Failover",
-      subtitle = "Stay-Behind COOP posture, CRDT hub inventories, 915 MHz Meshtastic LoRa packets, and local 12V edge sync.",
-      icon = Icons.Filled.Security,
-      tone = IslandTone.KOA,
-      onClick = { onSelectCommandTab(CommandSubTab.GROUND_OPS) },
-      actionButtonLabel = "GroundOps",
-      testTagName = "overview_action_ground_ops",
-    )
-
-    EditorialActionRowCard(
-      title = "Request Community Care & Intervention",
-      subtitle = "Confidential support requests for at-risk youth, residents, or kūpuna. Care-first approach.",
-      icon = Icons.Filled.VolunteerActivism,
-      tone = IslandTone.LEHUA,
-      onClick = onRequestCommunityCare,
-      actionButtonLabel = "Request Support",
-      testTagName = "overview_action_request_support",
-    )
-
-    EditorialActionRowCard(
-      title = "Big Island Community Roundtables",
-      subtitle = "Register for local discussion groups: Kūpuna, students, workers & neighbors across Hawaiʻi Island.",
-      icon = Icons.Filled.Forum,
-      tone = IslandTone.PACIFIC,
-      onClick = { onSelectCommandTab(CommandSubTab.COMMUNITY_CARE) },
-      testTagName = "overview_action_roundtables",
-    )
-
-    EditorialActionRowCard(
-      title = "Crisis & Prevention Resources",
-      subtitle = "24/7 access to local Hawaiʻi Island crisis lines (988, Hawaiʻi CARES), counseling & care networks.",
-      icon = Icons.Filled.Call,
-      tone = IslandTone.KOA,
-      onClick = { onSelectCommandTab(CommandSubTab.COMMUNITY_CARE) },
-      testTagName = "overview_action_crisis_resources",
-    )
-
-    // 5. UPCOMING DIALOGUES grouped sand-bordered card
-    EditorialSectionEyebrow("Upcoming Dialogues")
-
-    Card(
-      shape = RoundedCornerShape(16.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Column {
-        MalamaCommunityCatalog.dialogues.forEachIndexed { idx, dialogue ->
-          val isGoing = dialogue.id in rsvpedDialogueIds
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clickable { onToggleDialogueRsvp(dialogue.id) }
-              .padding(horizontal = 16.dp, vertical = 14.dp)
-              .testTag("dialogue_row_${dialogue.id}"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = dialogue.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+          // 2. Role-Tailored Orbital / Mountain & Pacific Wave Hero Card
+          MalamaMountainWaveHeroCard(
+            title = activeRole.heroHeadline,
+            leadLine = activeRole.heroLeadLine,
+            description = activeRole.heroDescription,
+            ctaLabel = activeRole.heroCtaLabel,
+            onCtaClick = onOpenRolePrimaryAction,
+            ctaTestTag = "overview_join_roundtable_button",
+          )
+        }
+      },
+      right = {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+          // 3. Signature 2x2 Tactical Tonal Grid
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              IslandSignatureTile(
+                title = "14 Care Circles",
+                subtitle = "Active Big Island roundtables",
+                icon = Icons.Filled.Diversity3,
+                tone = IslandTone.SAGE,
+                onClick = { onSelectCommandTab(CommandSubTab.COMMUNITY_CARE) },
+                modifier = Modifier.weight(1f),
+                testTagName = "overview_tile_care_circles",
               )
-              Spacer(modifier = Modifier.height(2.dp))
-              Text(
-                text = dialogue.scheduleAndLocation,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              IslandSignatureTile(
+                title = "Watch & AI Scraper",
+                subtitle = "Anti-terror & traffic monitor",
+                icon = Icons.Filled.Shield,
+                tone = IslandTone.KOA,
+                onClick = { onSelectCommandTab(CommandSubTab.WATCH_OPS) },
+                modifier = Modifier.weight(1f),
+                testTagName = "overview_tile_watch_ops",
               )
             }
-            Surface(
-              shape = RoundedCornerShape(20.dp),
-              color = if (isGoing) IslandTone.SAGE.softContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-              border = BorderStroke(
-                1.dp,
-                if (isGoing) IslandTone.SAGE.badgeTint else MaterialTheme.colorScheme.outlineVariant,
-              ),
-              modifier = Modifier
-                .heightIn(min = 38.dp)
-                .testTag("dialogue_rsvp_${dialogue.id}"),
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-              ) {
-                if (isGoing) {
-                  Icon(
-                    imageVector = Icons.Filled.CheckCircle,
-                    contentDescription = "Going",
-                    tint = IslandTone.SAGE.badgeTint,
-                    modifier = Modifier.size(16.dp),
+              IslandSignatureTile(
+                title = "Orchidland DICM",
+                subtitle = "Network & resilience map",
+                icon = Icons.Filled.Hub,
+                tone = IslandTone.PACIFIC,
+                onClick = { onSelectCommandTab(CommandSubTab.DICM) },
+                modifier = Modifier.weight(1f),
+                testTagName = "overview_tile_dicm",
+              )
+              IslandSignatureTile(
+                title = "Community Care",
+                subtitle = "Resources, shield & youth care",
+                icon = Icons.Filled.VolunteerActivism,
+                tone = IslandTone.LEHUA,
+                onClick = { onSelectCommandTab(CommandSubTab.COMMUNITY_CARE) },
+                modifier = Modifier.weight(1f),
+                testTagName = "overview_tile_resources",
+              )
+            }
+          }
+
+          // 4. UPCOMING DIALOGUES grouped card (prominently paired on tablets)
+          EditorialSectionEyebrow("Upcoming Dialogues")
+
+          val rsvpActiveContainer = IslandTone.SAGE.resolvedSoftContainer()
+          val rsvpActiveBorder = IslandTone.SAGE.resolvedBadgeTint()
+          val rsvpActiveText = IslandTone.SAGE.resolvedOnSoftContainer()
+
+          Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column {
+              MalamaCommunityCatalog.dialogues.forEachIndexed { idx, dialogue ->
+                val isGoing = dialogue.id in rsvpedDialogueIds
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleDialogueRsvp(dialogue.id) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("dialogue_row_${dialogue.id}"),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = dialogue.title,
+                      style = MaterialTheme.typography.titleMedium,
+                      fontWeight = FontWeight.Bold,
+                      color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                      text = dialogue.scheduleAndLocation,
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                  Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isGoing) rsvpActiveContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                      1.dp,
+                      if (isGoing) rsvpActiveBorder else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    modifier = Modifier
+                      .heightIn(min = 38.dp)
+                      .testTag("dialogue_rsvp_${dialogue.id}"),
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(4.dp),
+                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                      if (isGoing) {
+                        Icon(
+                          imageVector = Icons.Filled.CheckCircle,
+                          contentDescription = "Going",
+                          tint = rsvpActiveBorder,
+                          modifier = Modifier.size(16.dp),
+                        )
+                      }
+                      Text(
+                        text = if (isGoing) "Going" else "RSVP",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isGoing) rsvpActiveText else MaterialTheme.colorScheme.onSurface,
+                      )
+                    }
+                  }
+                }
+                if (idx < MalamaCommunityCatalog.dialogues.lastIndex) {
+                  HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                   )
                 }
-                Text(
-                  text = if (isGoing) "Going" else "RSVP",
-                  style = MaterialTheme.typography.labelLarge,
-                  color = if (isGoing) IslandTone.SAGE.onSoftContainer else MaterialTheme.colorScheme.onSurface,
-                )
               }
             }
           }
-          if (idx < MalamaCommunityCatalog.dialogues.lastIndex) {
-            HorizontalDivider(
-              color = MaterialTheme.colorScheme.outlineVariant,
-              modifier = Modifier.padding(horizontal = 16.dp),
-            )
-          }
         }
-      }
-    }
+      },
+    )
+
+    // 5. PREVENTION & COLLABORATION editorial action rows (2-column grid on tablets)
+    EditorialSectionEyebrow("Prevention & Collaboration")
+
+    val preventionActions = listOf<@Composable () -> Unit>(
+      {
+        EditorialActionRowCard(
+          title = "Multi-Agency Watch & AI Social Scraper",
+          subtitle = "Monitor live public feeds, digital traffic & RF anomalies, Gemini briefings, and zero-PII bystander intake.",
+          icon = Icons.Filled.Shield,
+          tone = IslandTone.SAGE,
+          onClick = { onSelectCommandTab(CommandSubTab.WATCH_OPS) },
+          testTagName = "overview_action_watch_ops",
+        )
+      },
+      {
+        EditorialActionRowCard(
+          title = "GroundOps Tactical HUD & 4-Tier Failover",
+          subtitle = "Stay-Behind COOP posture, CRDT hub inventories, 915 MHz Meshtastic LoRa packets, and local 12V edge sync.",
+          icon = Icons.Filled.Security,
+          tone = IslandTone.KOA,
+          onClick = { onSelectCommandTab(CommandSubTab.GROUND_OPS) },
+          actionButtonLabel = "GroundOps",
+          testTagName = "overview_action_ground_ops",
+        )
+      },
+      {
+        EditorialActionRowCard(
+          title = "Request Community Care & Intervention",
+          subtitle = "Confidential support requests for at-risk youth, residents, or kūpuna. Care-first approach.",
+          icon = Icons.Filled.VolunteerActivism,
+          tone = IslandTone.LEHUA,
+          onClick = onRequestCommunityCare,
+          actionButtonLabel = "Request Support",
+          testTagName = "overview_action_request_support",
+        )
+      },
+      {
+        EditorialActionRowCard(
+          title = "Big Island Community Roundtables",
+          subtitle = "Register for local discussion groups: Kūpuna, students, workers & neighbors across Hawaiʻi Island.",
+          icon = Icons.Filled.Forum,
+          tone = IslandTone.PACIFIC,
+          onClick = { onSelectCommandTab(CommandSubTab.COMMUNITY_CARE) },
+          testTagName = "overview_action_roundtables",
+        )
+      },
+      {
+        EditorialActionRowCard(
+          title = "Crisis & Prevention Resources",
+          subtitle = "24/7 access to local Hawaiʻi Island crisis lines (988, Hawaiʻi CARES), counseling & care networks.",
+          icon = Icons.Filled.Call,
+          tone = IslandTone.KOA,
+          onClick = { onSelectCommandTab(CommandSubTab.COMMUNITY_CARE) },
+          testTagName = "overview_action_crisis_resources",
+        )
+      },
+    )
+    com.example.ui.theme.AdaptiveCardGrid(
+      items = preventionActions,
+      columns = adaptiveLayout.gridColumnCount,
+      horizontalSpacing = 12.dp,
+      verticalSpacing = 12.dp,
+    ) { card -> card() }
 
     // 6. Quick Operational Shortcuts (connecting seamlessly to all VeriScope modules)
     EditorialSectionEyebrow("Island Operations & Monitoring")

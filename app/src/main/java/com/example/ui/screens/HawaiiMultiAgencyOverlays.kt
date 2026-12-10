@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.AdsbProviderMode
 import com.example.model.AttributionReliability
 import com.example.model.BigIslandDistrict
 import com.example.model.CameraHealthStatus
@@ -73,11 +74,13 @@ import com.example.model.DopplerRadarProduct
 import com.example.model.EmergencyOverlayCategory
 import com.example.model.GoAkamaiCameraNode
 import com.example.model.GoAkamaiOverlayCategory
+import com.example.model.HawaiiCountyJurisdiction
 import com.example.model.HdotOverlayCategory
 import com.example.model.IncidentSeverity
 import com.example.model.LayerAttribution
 import com.example.model.MapSplitMode
 import com.example.model.MapVisualPalette
+import com.example.model.ProviderHealthTelemetry
 import com.example.model.TrafficColorScheme
 import com.example.model.TrafficLayerConfig
 import com.example.model.TrafficProviderMode
@@ -564,6 +567,9 @@ fun SourceAttributionHealthDialog(
   attributions: List<LayerAttribution>,
   onRefreshAll: () -> Unit,
   onDismiss: () -> Unit,
+  providerHealthList: List<ProviderHealthTelemetry> = emptyList(),
+  isProbingHealth: Boolean = false,
+  onRunLiveHealthProbe: () -> Unit = onRefreshAll,
 ) {
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -575,9 +581,9 @@ fun SourceAttributionHealthDialog(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Column(modifier = Modifier.weight(1f)) {
-          Text("Source Attribution & Feed Health", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+          Text("API Health & HST Attribution Console", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
           Text(
-            "Agency provenance, cadence, latency & reliability",
+            "Official endpoints, 0-100 health scores, latency, rate limits & HST timestamps",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
           )
@@ -591,10 +597,21 @@ fun SourceAttributionHealthDialog(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .heightIn(max = 440.dp)
+          .heightIn(max = 480.dp)
           .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        OfficialApiHealthSummaryHeader(
+          providers = providerHealthList,
+          isProbing = isProbingHealth,
+          onRunLiveProbe = onRunLiveHealthProbe,
+        )
+        Text(
+          text = "Operational Map Layer Provenance",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.primary,
+        )
         attributions.forEach { attr ->
           val relColor = when (attr.reliability) {
             AttributionReliability.HEALTHY -> AlertNormal
@@ -648,6 +665,7 @@ fun SourceAttributionHealthDialog(
             }
           }
         }
+        OfficialApiHealthProviderList(providers = providerHealthList)
       }
     },
     confirmButton = {
@@ -681,9 +699,12 @@ fun MultiAgencyOpsDeckDialog(
   onRefreshMultiAgency: () -> Unit,
   onOpenSecretManager: () -> Unit,
   onDismiss: () -> Unit,
+  onSelectCountyJurisdiction: (HawaiiCountyJurisdiction) -> Unit = {},
+  onToggleCountyGisLayer: (String) -> Unit = {},
+  onSelectAdsbProviderMode: (AdsbProviderMode) -> Unit = {},
 ) {
   var selectedTab by remember { mutableIntStateOf(0) }
-  val tabs = listOf("Correlations", "Webhooks", "Traffic/HDOT", "EM & Weather")
+  val tabs = listOf("Correlations", "Webhooks", "Traffic/HDOT", "EM & Weather", "GIS / FEMA")
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -698,7 +719,7 @@ fun MultiAgencyOpsDeckDialog(
           Column(modifier = Modifier.weight(1f)) {
             Text("Hawaiʻi Multi-Agency Ops Deck", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-              "HDOT · GoAkamai · NWS Webhooks · GOES-18 · HI-EMA",
+              "HDOT · GoAkamai · NWS · NEXRAD · County GIS · FEMA",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.primary,
             )
@@ -764,12 +785,27 @@ fun MultiAgencyOpsDeckDialog(
               onOpenSecretManager()
             },
           )
-          else -> EmergencyAndWeatherTabContent(
+          3 -> EmergencyAndWeatherTabContent(
             uiState = uiState,
             onToggleEmergencyCategory = onToggleEmergencyCategory,
             onSelectDopplerProduct = onSelectDopplerProduct,
             onSelectForecastLayer = onSelectForecastLayer,
             onSelectGoesBand = onSelectGoesBand,
+          )
+          else -> CountyGisAndFemaOpsSection(
+            selectedJurisdiction = uiState.selectedCountyJurisdiction,
+            countyLayers = uiState.countyGisLayers,
+            femaDisasters = uiState.femaDisasters,
+            nwsGridpoint = uiState.nwsGridpointSummary,
+            adsbProviderMode = uiState.adsbProviderMode,
+            hasAdsbExchangeKey = uiState.secretVaultState.hasAdsbExchangeApiKey,
+            onSelectJurisdiction = onSelectCountyJurisdiction,
+            onToggleCountyLayer = onToggleCountyGisLayer,
+            onSelectAdsbProviderMode = onSelectAdsbProviderMode,
+            onOpenSecretManager = {
+              onDismiss()
+              onOpenSecretManager()
+            },
           )
         }
       }

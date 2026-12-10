@@ -132,9 +132,9 @@ fun ActiveRoleBadgePill(
   onClick: (() -> Unit)? = null,
   onDarkBanner: Boolean = false,
 ) {
-  val bg = if (onDarkBanner) Color.White.copy(alpha = 0.20f) else role.tone.softContainer
-  val fg = if (onDarkBanner) Color.White else role.tone.onSoftContainer
-  val border = if (onDarkBanner) Color.White.copy(alpha = 0.40f) else role.tone.badgeTint.copy(alpha = 0.40f)
+  val bg = if (onDarkBanner) Color.White.copy(alpha = 0.16f) else role.tone.resolvedSoftContainer()
+  val fg = if (onDarkBanner) Color.White else role.tone.resolvedOnSoftContainer()
+  val border = if (onDarkBanner) Color.White.copy(alpha = 0.36f) else role.tone.resolvedBadgeTint().copy(alpha = 0.45f)
 
   Surface(
     shape = RoundedCornerShape(20.dp),
@@ -413,7 +413,11 @@ fun VeriScopeEmblemWheel(
           // Layer 1: Giant Full-Width Circular Roundtable Emblem Artwork encompassing the sitemap
           Surface(
             shape = CircleShape,
-            color = Color(0xFFFAF6EE),
+            color = if (com.example.ui.theme.LocalIsDarkThemePosture.current) {
+              MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+              Color(0xFFFAF6EE)
+            },
             border = BorderStroke(
               width = if (focusedIndex != null) 3.5.dp else 2.5.dp,
               color = highlightColor.copy(alpha = if (focusedIndex != null) 0.95f else 0.55f),

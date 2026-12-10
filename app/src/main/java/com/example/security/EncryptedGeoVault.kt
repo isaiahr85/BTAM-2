@@ -8,6 +8,7 @@ import com.example.model.OperationalMapSnapshot
 import java.io.File
 import java.security.KeyStore
 import java.security.SecureRandom
+import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -118,7 +119,7 @@ class EncryptedGeoVault(context: Context) {
         val status = VaultOperationStatus(
           isEncrypted = true,
           isHardwareBacked = hardwareBackedKey,
-          message = "Decrypted GeoOS snapshot (${snapshot.baseLayer}, z${String.format("%.1f", snapshot.zoom)}).",
+          message = "Decrypted GeoOS snapshot (${snapshot.baseLayer}, z${String.format(Locale.US, "%.1f", snapshot.zoom)}).",
           lastSavedEpochMs = snapshot.savedAtEpochMs,
         )
         snapshot to status
