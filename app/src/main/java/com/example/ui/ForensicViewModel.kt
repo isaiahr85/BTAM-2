@@ -54,6 +54,11 @@ import com.example.network.SharedHttpClient
 import com.example.network.SocialDispatchRepository
 import com.example.network.TelegramConnectorParser
 import com.example.security.EncryptedGeoVault
+import com.example.security.LocalSecretVault
+import com.example.security.PreWiredSecretSlot
+import com.example.security.SecretCategory
+import com.example.security.SecretEntry
+import com.example.security.SecretVaultValidator
 import com.example.security.VaultOperationStatus
 import com.example.tools.AccessibilityAudioManager
 import com.example.tools.AiVectorSimulator
@@ -109,6 +114,7 @@ enum class PrimaryDestination(val route: String, val label: String) {
 }
 
 enum class CommandSubTab(val label: String) {
+  ROUNDTABLE("3D Roundtable"),
   OVERVIEW("Overview"),
   COMMUNITY_CARE("Care & Circles"),
   THREATS("7-Sector Threats"),
@@ -121,7 +127,7 @@ enum class CommandSubTab(val label: String) {
 
 data class ForensicUiState(
   val activeDestination: PrimaryDestination = PrimaryDestination.COMMAND,
-  val commandSubTab: CommandSubTab = CommandSubTab.OVERVIEW,
+  val commandSubTab: CommandSubTab = CommandSubTab.ROUNDTABLE,
   val themePosture: ThemePosture = ThemePosture.WARM_LIGHT,
   val activeRole: IslandRole = IslandRole.COMMUNITY_MEDIATOR,
   val emblemWheelMode: EmblemWheelMode = EmblemWheelMode.SITEMAP,
@@ -129,7 +135,8 @@ data class ForensicUiState(
   val dicmPhase: DicmPhase = DicmPhase.DISSECT,
   val isolatedNodeIds: Set<String> = emptySet(),
   val snaSnapshot: SnaGraphSnapshot = DicmSnaEngine.analyze(),
-  // Geospatial Engine State (preserved across rotation without map reload)
+  // Full-Viewport Immersive Modes (preserved across rotation)
+  val isFullScreenRoundtable: Boolean = false,
   val isFullScreenMap: Boolean = false,
   val isMapHudVisible: Boolean = true,
   val isLegendOpen: Boolean = false,
@@ -233,7 +240,28 @@ data class ForensicUiState(
   // BTAM Section X Digital Ecosystem Workspace
   val btamCase: BtamCaseRecord = BtamBaselineCaseFactory.buildOrchidlandCase(),
   val btamBriefingState: BtamBriefingUiState = BtamBriefingUiState.Idle,
+  // On-Device Encrypted Secret Manager Vault
+  val secretVaultState: SecretVaultUiState = SecretVaultUiState(),
 )
+
+data class SecretVaultUiState(
+  val entries: List<SecretEntry> = emptyList(),
+  val isHardwareBacked: Boolean = false,
+  val isLoaded: Boolean = false,
+  val statusMessage: String? = null,
+) {
+  fun entryForSlot(slot: PreWiredSecretSlot): SecretEntry? =
+    entries.firstOrNull { it.slotKey == slot.slotKey }
+
+  val hasAdvisoryWebhookUrl: Boolean
+    get() = entryForSlot(PreWiredSecretSlot.ADVISORY_WEBHOOK_URL)?.secretValue?.isNotBlank() == true
+
+  val hasAdvisoryBearerToken: Boolean
+    get() = entryForSlot(PreWiredSecretSlot.ADVISORY_WEBHOOK_BEARER_TOKEN)?.secretValue?.isNotBlank() == true
+
+  val hasAnonymousRelayUrl: Boolean
+    get() = entryForSlot(PreWiredSecretSlot.ANONYMOUS_RELAY_BASE_URL)?.secretValue?.isNotBlank() == true
+}
 
 class ForensicViewModel(application: Application) : AndroidViewModel(application) {
   private val prefsStore by lazy { MapPreferencesStore(application) }
@@ -247,6 +275,7 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
   private val orientationTracker by lazy { DeviceOrientationFusionTracker(application) }
   private val tilePrefetcher by lazy { PredictiveTilePrefetcher() }
   private val geoVault by lazy { EncryptedGeoVault(application) }
+  private val secretVault by lazy { LocalSecretVault(application) }
   private val copilotService by lazy { GeoOsCopilotService() }
   private val btamOrchestrator by lazy { BtamCycleOrchestrator() }
   val audioManager = AccessibilityAudioManager(application)
@@ -269,26 +298,206 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
         SharedHttpClient.configureDiskCache(application.cacheDir)
         prefsStore.settingsFlow.first()
       }
-      _uiState.value = _uiState.value.copy(
-        centerLat = saved.centerLat,
-        centerLon = saved.centerLon,
-        zoomLevel = saved.zoomLevel,
-        rotationDeg = saved.rotationDeg,
-        baseLayer = saved.baseLayer,
-        visualMode = saved.visualMode,
-        splitMode = saved.splitMode,
-        altitudeBand = saved.altitudeBand,
-        temporalWindow = saved.temporalWindow,
-        activeLayers = saved.activeLayers,
-        selectedDopplerSite = saved.selectedDopplerSite,
-        dopplerOpacity = saved.dopplerOpacity,
-        adsbAutoRefreshEnabled = saved.adsbAutoRefreshEnabled,
-        geofenceAlerts = GeofenceEvaluator.evaluate(saved.centerLat, saved.centerLon),
-        pipEnabled = saved.pipEnabled,
-        visualAudioEnabled = saved.visualAudioEnabled,
-        textScalePreset = saved.textScalePreset,
-        themePosture = saved.themePosture,
-        activeRole = saved.activeRole,
+      _uiState.update { state ->
+        state.copy(
+          centerLat = saved.centerLat,
+          centerLon = saved.centerLon,
+          zoomLevel = saved.zoomLevel,
+          rotationDeg = saved.rotationDeg,
+          baseLayer = saved.baseLayer,
+          visualMode = saved.visualMode,
+          splitMode = saved.splitMode,
+          altitudeBand = saved.altitudeBand,
+          temporalWindow = saved.temporalWindow,
+          activeLayers = saved.activeLayers,
+          selectedDopplerSite = saved.selectedDopplerSite,
+          dopplerOpacity = saved.dopplerOpacity,
+          adsbAutoRefreshEnabled = saved.adsbAutoRefreshEnabled,
+          geofenceAlerts = GeofenceEvaluator.evaluate(saved.centerLat, saved.centerLon),
+          pipEnabled = saved.pipEnabled,
+          visualAudioEnabled = saved.visualAudioEnabled,
+          textScalePreset = saved.textScalePreset,
+          themePosture = saved.themePosture,
+          activeRole = saved.activeRole,
+        )
+      }
+    }
+    loadEncryptedSecretVault()
+  }
+
+  private fun syncRuntimeRelayFromEntries(entries: List<SecretEntry>) {
+    val relayUrl = entries
+      .firstOrNull { it.slotKey == PreWiredSecretSlot.ANONYMOUS_RELAY_BASE_URL.slotKey }
+      ?.secretValue
+    AnonymousBystanderProvider.updateRuntimeRelayUrl(relayUrl)
+  }
+
+  private fun loadEncryptedSecretVault() {
+    viewModelScope.launch {
+      secretVault.loadVault()
+        .onSuccess { snapshot ->
+          syncRuntimeRelayFromEntries(snapshot.entries)
+          _uiState.update { state ->
+            state.copy(
+              secretVaultState = SecretVaultUiState(
+                entries = snapshot.entries,
+                isHardwareBacked = snapshot.isHardwareBacked,
+                isLoaded = true,
+                statusMessage = null,
+              ),
+            )
+          }
+        }
+        .onFailure {
+          _uiState.update { state ->
+            state.copy(
+              secretVaultState = state.secretVaultState.copy(
+                isLoaded = true,
+                statusMessage = "Unable to unlock local encrypted vault.",
+              ),
+            )
+          }
+        }
+    }
+  }
+
+  fun saveSecretEntry(
+    existingId: String?,
+    slot: PreWiredSecretSlot?,
+    label: String,
+    category: SecretCategory,
+    secretValue: String,
+    notes: String,
+  ) {
+    val trimmedLabel = (slot?.displayTitle ?: label).trim()
+    val trimmedValue = secretValue.trim()
+    if (trimmedLabel.isBlank() || trimmedValue.isBlank()) {
+      _uiState.update { state ->
+        state.copy(
+          secretVaultState = state.secretVaultState.copy(
+            statusMessage = "Secret label and value are required.",
+          ),
+        )
+      }
+      return
+    }
+    if (slot?.requiresHttpsUrl == true) {
+      val urlError = SecretVaultValidator.validateHttpsEndpoint(trimmedValue)
+      if (urlError != null) {
+        _uiState.update { state ->
+          state.copy(
+            secretVaultState = state.secretVaultState.copy(statusMessage = urlError),
+          )
+        }
+        return
+      }
+    }
+
+    val currentEntries = _uiState.value.secretVaultState.entries
+    val now = System.currentTimeMillis()
+    val updatedEntry = SecretEntry(
+      id = existingId
+        ?: currentEntries.firstOrNull { slot != null && it.slotKey == slot.slotKey }?.id
+        ?: UUID.randomUUID().toString(),
+      slotKey = slot?.slotKey,
+      label = trimmedLabel,
+      category = slot?.category ?: category,
+      secretValue = trimmedValue,
+      notes = notes.trim(),
+      updatedAtEpochMs = now,
+    )
+    val nextList = currentEntries
+      .filterNot { it.id == updatedEntry.id || (slot != null && it.slotKey == slot.slotKey) }
+      .let { listOf(updatedEntry) + it }
+
+    viewModelScope.launch {
+      secretVault.saveEntries(nextList)
+        .onSuccess { snapshot ->
+          syncRuntimeRelayFromEntries(snapshot.entries)
+          _uiState.update { state ->
+            state.copy(
+              secretVaultState = SecretVaultUiState(
+                entries = snapshot.entries,
+                isHardwareBacked = snapshot.isHardwareBacked,
+                isLoaded = true,
+                statusMessage = "Encrypted and saved \"${updatedEntry.label}\" locally.",
+              ),
+            )
+          }
+        }
+        .onFailure {
+          _uiState.update { state ->
+            state.copy(
+              secretVaultState = state.secretVaultState.copy(
+                statusMessage = "Failed to encrypt secret on device.",
+              ),
+            )
+          }
+        }
+    }
+  }
+
+  fun deleteSecretEntry(entryId: String) {
+    val nextList = _uiState.value.secretVaultState.entries.filterNot { it.id == entryId }
+    viewModelScope.launch {
+      secretVault.saveEntries(nextList)
+        .onSuccess { snapshot ->
+          syncRuntimeRelayFromEntries(snapshot.entries)
+          _uiState.update { state ->
+            state.copy(
+              secretVaultState = SecretVaultUiState(
+                entries = snapshot.entries,
+                isHardwareBacked = snapshot.isHardwareBacked,
+                isLoaded = true,
+                statusMessage = "Secret removed from device vault.",
+              ),
+            )
+          }
+        }
+        .onFailure {
+          _uiState.update { state ->
+            state.copy(
+              secretVaultState = state.secretVaultState.copy(
+                statusMessage = "Unable to update encrypted vault.",
+              ),
+            )
+          }
+        }
+    }
+  }
+
+  fun wipeAllSecrets() {
+    viewModelScope.launch {
+      secretVault.wipeVault()
+        .onSuccess { snapshot ->
+          syncRuntimeRelayFromEntries(emptyList())
+          _uiState.update { state ->
+            state.copy(
+              secretVaultState = SecretVaultUiState(
+                entries = emptyList(),
+                isHardwareBacked = snapshot.isHardwareBacked,
+                isLoaded = true,
+                statusMessage = "Encrypted vault wiped cleanly.",
+              ),
+            )
+          }
+        }
+        .onFailure {
+          _uiState.update { state ->
+            state.copy(
+              secretVaultState = state.secretVaultState.copy(
+                statusMessage = "Unable to wipe encrypted vault.",
+              ),
+            )
+          }
+        }
+    }
+  }
+
+  fun clearSecretVaultStatus() {
+    _uiState.update { state ->
+      state.copy(
+        secretVaultState = state.secretVaultState.copy(statusMessage = null),
       )
     }
   }
@@ -421,9 +630,19 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
     )
   }
 
+  fun setFullScreenRoundtable(enabled: Boolean) {
+    _uiState.update { state ->
+      state.copy(
+        isFullScreenRoundtable = enabled,
+        isFullScreenMap = if (enabled) false else state.isFullScreenMap,
+      )
+    }
+  }
+
   fun setFullScreenMap(enabled: Boolean) {
     _uiState.value = _uiState.value.copy(
       isFullScreenMap = enabled,
+      isFullScreenRoundtable = if (enabled) false else _uiState.value.isFullScreenRoundtable,
       isMapHudVisible = true,
       isControlsCollapsed = if (!enabled) false else _uiState.value.isControlsCollapsed,
       arModeEnabled = if (!enabled) false else _uiState.value.arModeEnabled,
@@ -1086,8 +1305,15 @@ class ForensicViewModel(application: Application) : AndroidViewModel(application
 
   fun dispatchNarrativeAdvisory(endpointUrl: String, token: String, message: String, dryRun: Boolean) {
     viewModelScope.launch {
-      val result = dispatchRepo.dispatchAdvisory(endpointUrl, token, message, dryRun)
-      _uiState.value = _uiState.value.copy(dispatchResult = result)
+      val vault = _uiState.value.secretVaultState
+      val resolvedUrl = endpointUrl.trim().ifBlank {
+        vault.entryForSlot(PreWiredSecretSlot.ADVISORY_WEBHOOK_URL)?.secretValue.orEmpty()
+      }
+      val resolvedToken = token.trim().ifBlank {
+        vault.entryForSlot(PreWiredSecretSlot.ADVISORY_WEBHOOK_BEARER_TOKEN)?.secretValue.orEmpty()
+      }
+      val result = dispatchRepo.dispatchAdvisory(resolvedUrl, resolvedToken, message, dryRun)
+      _uiState.update { it.copy(dispatchResult = result) }
     }
   }
 

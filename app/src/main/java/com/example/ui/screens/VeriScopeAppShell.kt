@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderSpecial
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Public
@@ -110,6 +111,7 @@ fun VeriScopeAppShell(
 
   var showA11yDialog by remember { mutableStateOf(false) }
   var showQuickEmblemWheel by remember { mutableStateOf(false) }
+  var showSecretManager by remember { mutableStateOf(false) }
 
   val greetingFirstName = remember(userDisplayName, currentUserId) {
     val raw = userDisplayName?.trim().orEmpty()
@@ -157,6 +159,38 @@ fun VeriScopeAppShell(
     } else {
       locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
     }
+  }
+
+  // On-Device Encrypted Secret Manager Screen
+  if (showSecretManager) {
+    SecretManagerScreen(
+      vaultState = forensicState.secretVaultState,
+      onSaveSecret = { id, slot, label, cat, value, notes ->
+        forensicViewModel.saveSecretEntry(id, slot, label, cat, value, notes)
+      },
+      onDeleteSecret = { forensicViewModel.deleteSecretEntry(it) },
+      onWipeVault = { forensicViewModel.wipeAllSecrets() },
+      onClearStatus = { forensicViewModel.clearSecretVaultStatus() },
+      onClose = { showSecretManager = false },
+    )
+    return
+  }
+
+  // Full-Viewport Near-3D Collaborative Community Roundtable Mode
+  if (forensicState.isFullScreenRoundtable) {
+    ImmersiveRoundtableDashboard(
+      isFullScreen = true,
+      onToggleFullScreen = { forensicViewModel.setFullScreenRoundtable(it) },
+      onNavigateToCommandTab = { tab ->
+        forensicViewModel.setFullScreenRoundtable(false)
+        forensicViewModel.selectCommandSubTab(tab)
+      },
+      onOpenFullScreenMap = {
+        forensicViewModel.setFullScreenRoundtable(false)
+        forensicViewModel.setFullScreenMap(true)
+      },
+    )
+    return
   }
 
   // Full-Screen Immersive Geospatial Mode takes over the entire viewport when enabled
@@ -254,6 +288,20 @@ fun VeriScopeAppShell(
                   imageVector = if (isDarkPosture) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                   contentDescription = if (isDarkPosture) "Switch to Warm Linen light mode" else "Switch to Volcanic Night dark mode",
                   tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              IconButton(
+                onClick = { showSecretManager = true },
+                modifier = Modifier.testTag("topbar_secret_manager_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Key,
+                  contentDescription = "Open on-device encrypted Secret Manager",
+                  tint = if (forensicState.secretVaultState.entries.isNotEmpty()) {
+                    MaterialTheme.colorScheme.primary
+                  } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                  },
                 )
               }
               IconButton(
@@ -450,6 +498,7 @@ fun VeriScopeAppShell(
                   onReplyToAnonymousReport = { hash, question ->
                     forensicViewModel.sendBtamQuestionToBystander(hash, question)
                   },
+                  onOpenFullScreenRoundtable = { forensicViewModel.setFullScreenRoundtable(true) },
                 )
                 PrimaryDestination.SAT_FEED -> SatFeedScreen(
                   forensicState = forensicState,
@@ -497,6 +546,7 @@ fun VeriScopeAppShell(
                   onDispatchAdvisory = { url, token, msg, dry ->
                     forensicViewModel.dispatchNarrativeAdvisory(url, token, msg, dry)
                   },
+                  onOpenSecretManager = { showSecretManager = true },
                 )
               }
             }

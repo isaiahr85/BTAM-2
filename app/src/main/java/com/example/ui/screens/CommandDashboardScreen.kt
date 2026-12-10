@@ -137,6 +137,7 @@ fun CommandDashboardScreen(
   onOpenAnonymousBystanderReport: () -> Unit = {},
   onPromoteAnonymousReport: (BystanderQueueItem) -> Unit = {},
   onReplyToAnonymousReport: (String, String) -> Unit = { _, _ -> },
+  onOpenFullScreenRoundtable: () -> Unit = {},
 ) {
   var showAddThreatDialog by remember { mutableStateOf(false) }
   var showCareRequestDialog by remember { mutableStateOf(false) }
@@ -183,6 +184,13 @@ fun CommandDashboardScreen(
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
     when (forensicState.commandSubTab) {
+      CommandSubTab.ROUNDTABLE -> ImmersiveRoundtableDashboard(
+        isFullScreen = false,
+        onToggleFullScreen = { if (it) onOpenFullScreenRoundtable() },
+        onNavigateToCommandTab = onSelectSubTab,
+        onOpenFullScreenMap = onOpenFullScreenMap,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+      )
       CommandSubTab.OVERVIEW -> LazyColumn(
         contentPadding = PaddingValues(16.dp),
         modifier = Modifier.fillMaxSize(),

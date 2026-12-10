@@ -33,6 +33,9 @@ import com.example.model.GeoOsReferenceCatalog
 import com.example.model.IntegrationCategory
 import com.example.model.LodResolutionTier
 import com.example.model.MapViewportMath
+import com.example.model.Roundtable3dCatalog
+import com.example.model.Roundtable3dProjector
+import com.example.model.RoundtableLayer
 import com.example.model.StartupDisclosuresCatalog
 import com.example.model.TaskAgentArchetype
 import com.example.model.ThreatRecord
@@ -60,6 +63,7 @@ import com.example.tools.GeofenceEvaluator
 import com.example.tools.NavigationRouteEngine
 import com.example.tools.SunChronolocationCalculator
 import com.example.bystander.AnonymousBystanderGateway
+import com.example.bystander.AnonymousBystanderProvider
 import com.example.bystander.AnonymousBystanderSession
 import com.example.bystander.BystanderConcernCategory
 import com.example.bystander.EphemeralPreviewZeroCollectionTransport
@@ -67,6 +71,7 @@ import com.example.bystander.NonInformationCollectionPolicy
 import com.example.bystander.ZeroCollectionBystanderPayload
 import com.example.bystander.ZeroCollectionSanitizer
 import com.example.bystander.toBtamAuthorizedReport
+import com.example.security.SecretVaultValidator
 import com.example.ui.theme.contrastContentColor
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -689,5 +694,79 @@ class VeriScopeEngineUnitTest {
     val phwaMatches = StartupDisclosuresCatalog.filterIntegrations(null, "phwa_sr_bvel")
     assertEquals(1, phwaMatches.size)
     assertEquals("NOAA-NCEP-WMS", phwaMatches.first().id)
+  }
+
+  @Test
+  fun `roundtable 3d projector sorts depth, computes focus camera, and verifies graph integrity`() {
+    val allNodes = Roundtable3dCatalog.nodes
+    val nodeIds = allNodes.map { it.id }.toSet()
+    assertEquals(17, allNodes.size)
+    assertEquals(allNodes.size, nodeIds.size)
+    assertEquals(6, allNodes.count { it.layer == RoundtableLayer.PARTICIPANTS })
+    assertEquals(6, allNodes.count { it.layer == RoundtableLayer.INITIATIVES })
+    assertEquals(5, allNodes.count { it.layer == RoundtableLayer.REGIONS })
+
+    // Every edge, milestone, and regional metric references valid node IDs
+    assertTrue(Roundtable3dCatalog.edges.all { it.fromId in nodeIds && it.toId in nodeIds })
+    assertTrue(Roundtable3dCatalog.milestones.all { it.linkedNodeId in nodeIds })
+    assertTrue(Roundtable3dCatalog.regionalMetrics.all { it.linkedNodeId in nodeIds })
+
+    // Perspective projection sorts strictly back-to-front by depthZ
+    val projected = Roundtable3dProjector.projectNodesSorted(
+      nodes = allNodes,
+      yawDeg = 18f,
+      pitchDeg = 34f,
+      panX = 0f,
+      panY = 0f,
+      zoom = 1.0f,
+      viewportWidth = 1080f,
+      viewportHeight = 1920f,
+    )
+    assertEquals(allNodes.size, projected.size)
+    for (i in 1 until projected.size) {
+      assertTrue(projected[i].point.depthZ >= projected[i - 1].point.depthZ)
+    }
+
+    // Elevated nodes sit visually above their ground shadows on screen
+    projected.forEach { item ->
+      assertTrue("Elevated node should render above its tabletop shadow", item.point.screenY < item.point.groundShadowY)
+    }
+
+    // Click-to-focus computes bounded pitch/zoom and hitTest returns exact front-most node
+    val target = Roundtable3dCatalog.findNodeById("init_coastal_watch")!!
+    val focusCam = Roundtable3dProjector.computeFocusCamera(target)
+    assertTrue(focusCam.pitchDeg in Roundtable3dProjector.MIN_PITCH_DEG..Roundtable3dProjector.MAX_PITCH_DEG)
+    assertTrue(focusCam.zoom in Roundtable3dProjector.MIN_ZOOM..Roundtable3dProjector.MAX_ZOOM)
+
+    val frontNode = projected.last()
+    val hit = Roundtable3dProjector.hitTestNode(
+      projectedBackToFront = projected,
+      tapX = frontNode.point.screenX,
+      tapY = frontNode.point.screenY,
+      hitRadiusPx = 40f,
+    )
+    assertEquals(frontNode.node.id, hit?.id)
+  }
+
+  @Test
+  fun `secret vault validator enforces https, blocks ssrf hosts, masks values, and switches runtime relay`() {
+    assertEquals(null, SecretVaultValidator.validateHttpsEndpoint("https://hooks.veriscope-example.org/advisory"))
+    assertTrue(SecretVaultValidator.validateHttpsEndpoint("http://hooks.example.org/advisory") != null)
+    assertTrue(SecretVaultValidator.validateHttpsEndpoint("https://localhost/hook") != null)
+    assertTrue(SecretVaultValidator.validateHttpsEndpoint("https://127.0.0.1/hook") != null)
+    assertTrue(SecretVaultValidator.validateHttpsEndpoint("https://169.254.169.254/latest") != null)
+    assertTrue(SecretVaultValidator.validateHttpsEndpoint("https://10.0.0.5/internal") != null)
+    assertTrue(SecretVaultValidator.validateHttpsEndpoint("https://192.168.1.10/internal") != null)
+    assertTrue(SecretVaultValidator.validateHttpsEndpoint("https://172.16.0.9/internal") != null)
+    assertTrue(SecretVaultValidator.validateHttpsEndpoint("https://user:pass@hooks.example.org/a") != null)
+
+    assertEquals("••••••••7890", SecretVaultValidator.maskSecret("tok_live_1234567890"))
+    assertEquals("https://hooks.example.org/••••", SecretVaultValidator.maskSecret("https://hooks.example.org/secret/path", isUrl = true))
+
+    // Runtime Anonymous Bystander HTTPS relay override & clean revert
+    AnonymousBystanderProvider.updateRuntimeRelayUrl("https://us-west1-demo.cloudfunctions.net")
+    assertTrue(AnonymousBystanderProvider.isUsingLiveHttpsRelay)
+    AnonymousBystanderProvider.updateRuntimeRelayUrl(null)
+    assertFalse(AnonymousBystanderProvider.isUsingLiveHttpsRelay)
   }
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.example.bystander.AnonymousBystanderGateway
 import com.example.bystander.AnonymousBystanderScreen
@@ -50,19 +51,28 @@ import com.example.network.PtaAdvisoryParser
 import com.example.network.SampleNarrativeAiRepository
 import com.example.network.TelegramConnectorParser
 import com.example.security.EncryptedGeoVault
+import com.example.security.LocalSecretVault
+import com.example.security.PreWiredSecretSlot
+import com.example.security.SecretCategory
+import com.example.security.SecretEntry
 import com.example.tools.BallisticMetrologyEngine
 import com.example.tools.DicmSnaEngine
 import com.example.tools.ErrorLevelAnalysisEngine
 import com.example.tools.NavigationRouteEngine
 import com.example.tools.ShieldSubTab
 import com.example.tools.SunChronolocationCalculator
+import com.example.ui.CasesUiState
 import com.example.ui.CommandSubTab
 import com.example.ui.ForensicUiState
+import com.example.ui.SecretVaultUiState
 import com.example.ui.ThreatDashboardViewModel
 import com.example.ui.ThreatUiState
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CommandDashboardScreen
 import com.example.ui.screens.FullScreenGeospatialViewer
+import com.example.ui.screens.ImmersiveRoundtableDashboard
+import com.example.ui.screens.IntelHubScreen
+import com.example.ui.screens.SecretManagerScreen
 import com.example.ui.screens.StartupDisclosureScreen
 import com.example.ui.theme.VeriScopeTheme
 import com.example.ui.theme.contrastContentColor
@@ -908,5 +918,193 @@ class ExampleRobolectricTest {
       .assertIsDisplayed()
       .performClick()
     assertTrue(accepted)
+  }
+
+  @Test
+  fun `immersive 3d roundtable dashboard focuses nodes, syncs insights panel, and toggles fullscreen`() {
+    var toggledFullScreen = false
+    var openedTab: CommandSubTab? = null
+
+    composeTestRule.setContent {
+      VeriScopeTheme {
+        ImmersiveRoundtableDashboard(
+          isFullScreen = false,
+          onToggleFullScreen = { toggledFullScreen = it },
+          onNavigateToCommandTab = { openedTab = it },
+          onOpenFullScreenMap = {},
+          initialAmbientMotionEnabled = false,
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    // Core 3D stage, central emblem, layer filters, and synchronized insights panel render
+    composeTestRule.onNodeWithTag("immersive_roundtable_dashboard").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("roundtable_3d_stage").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("roundtable_center_emblem").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("roundtable_insights_panel").assertIsDisplayed()
+
+    // Toggle full-viewport expand button and layer filter chip
+    composeTestRule.onNodeWithTag("roundtable_fullscreen_toggle_button").performClick()
+    assertTrue(toggledFullScreen)
+    composeTestRule.onNodeWithTag("roundtable_layer_chip_regions").performClick()
+    composeTestRule.waitForIdle()
+
+    // Expand synchronized insights panel and cross-focus a featured milestone
+    composeTestRule.onNodeWithTag("roundtable_insights_expand_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("insights_tab_milestones").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("milestone_card_ms_14_circles")
+      .performScrollTo()
+      .performClick()
+    composeTestRule.waitForIdle()
+
+    // Clicking milestone focuses linked node 'init_care_circles' and switches back to Story & Links
+    composeTestRule.onNodeWithTag("focused_node_insights_init_care_circles").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("focused_node_open_module_button")
+      .performScrollTo()
+      .performClick()
+    assertEquals(CommandSubTab.COMMUNITY_CARE, openedTab)
+  }
+
+  @Test
+  fun `local secret vault encrypts secrets at rest with aes gcm and wipes cleanly`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val vault = LocalSecretVault(context)
+    val secretValue = "vs_live_bearer_token_9911223344"
+    val entry = SecretEntry(
+      id = "sec-1",
+      slotKey = PreWiredSecretSlot.ADVISORY_WEBHOOK_BEARER_TOKEN.slotKey,
+      label = PreWiredSecretSlot.ADVISORY_WEBHOOK_BEARER_TOKEN.displayTitle,
+      category = SecretCategory.WEBHOOK,
+      secretValue = secretValue,
+      notes = "Orchidland dispatch token",
+    )
+
+    val saved = vault.saveEntries(listOf(entry))
+    assertTrue(saved.isSuccess)
+
+    // Verify encrypted file on disk never stores plaintext secret
+    val vaultFile = java.io.File(context.filesDir, "veriscope_secrets_vault.enc")
+    assertTrue(vaultFile.exists())
+    assertFalse(vaultFile.readText().contains(secretValue))
+
+    val loaded = vault.loadVault()
+    assertTrue(loaded.isSuccess)
+    assertEquals(1, loaded.getOrThrow().entries.size)
+    assertEquals(secretValue, loaded.getOrThrow().entries.first().secretValue)
+
+    val wiped = vault.wipeVault()
+    assertTrue(wiped.isSuccess)
+    assertTrue(wiped.getOrThrow().entries.isEmpty())
+  }
+
+  @Test
+  fun `secret manager screen validates https url, saves prewired slot, reveals and deletes secret`() {
+    var savedCount = 0
+    var deletedId: String? = null
+
+    composeTestRule.setContent {
+      var entries by remember { mutableStateOf<List<SecretEntry>>(emptyList()) }
+      VeriScopeTheme {
+        SecretManagerScreen(
+          vaultState = SecretVaultUiState(entries = entries, isHardwareBacked = true, isLoaded = true),
+          onSaveSecret = { id, slot, label, cat, value, notes ->
+            savedCount++
+            val entry = SecretEntry(
+              id = id ?: "entry-$savedCount",
+              slotKey = slot?.slotKey,
+              label = label,
+              category = cat,
+              secretValue = value,
+              notes = notes,
+            )
+            entries = listOf(entry) + entries.filterNot { it.id == entry.id }
+          },
+          onDeleteSecret = { id ->
+            deletedId = id
+            entries = entries.filterNot { it.id == id }
+          },
+          onWipeVault = { entries = emptyList() },
+          onClearStatus = {},
+          onClose = {},
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("secret_vault_status_banner").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("secret_manager_list")
+      .performScrollToNode(hasTestTag("secret_slot_action_advisory_webhook_url"))
+    composeTestRule.onNodeWithTag("secret_slot_action_advisory_webhook_url").performClick()
+    composeTestRule.waitForIdle()
+
+    // Reject insecure HTTP URL first
+    composeTestRule.onNodeWithTag("secret_editor_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("secret_editor_value_input")
+      .performTextInput("http://insecure.example.org/hook")
+    composeTestRule.onNodeWithTag("secret_editor_save_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("secret_editor_error_text").assertIsDisplayed()
+    assertEquals(0, savedCount)
+
+    // Replace with valid HTTPS URL and encrypt/save
+    composeTestRule.onNodeWithTag("secret_editor_value_input")
+      .performTextReplacement("https://hooks.veriscope-example.org/advisory")
+    composeTestRule.onNodeWithTag("secret_editor_save_button").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(1, savedCount)
+
+    // Scroll to saved entry card and delete cleanly
+    composeTestRule.onNodeWithTag("secret_manager_list")
+      .performScrollToNode(hasTestTag("secret_entry_card_entry-1"))
+    composeTestRule.onNodeWithTag("secret_entry_card_entry-1").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("secret_manager_list")
+      .performScrollToNode(hasTestTag("secret_delete_button_entry-1"))
+    composeTestRule.onNodeWithTag("secret_delete_button_entry-1").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("entry-1", deletedId)
+  }
+
+  @Test
+  fun `intel hub renders secret manager vault card and opens vault shortcut`() {
+    var vaultOpened = false
+    val preWiredVault = SecretVaultUiState(
+      entries = listOf(
+        SecretEntry(
+          id = "slot-token",
+          slotKey = PreWiredSecretSlot.ADVISORY_WEBHOOK_BEARER_TOKEN.slotKey,
+          label = PreWiredSecretSlot.ADVISORY_WEBHOOK_BEARER_TOKEN.displayTitle,
+          category = SecretCategory.WEBHOOK,
+          secretValue = "tok_secure_987654",
+        ),
+      ),
+      isHardwareBacked = true,
+      isLoaded = true,
+    )
+
+    composeTestRule.setContent {
+      VeriScopeTheme {
+        IntelHubScreen(
+          forensicState = ForensicUiState(secretVaultState = preWiredVault),
+          casesState = CasesUiState.Success(emptyList()),
+          onCreateCase = { _, _, _, _, _, _ -> },
+          onAdvanceCase = {},
+          onDeleteCase = {},
+          onFetchStac = {},
+          onIngestSocial = {},
+          onDispatchAdvisory = { _, _, _, _ -> },
+          onOpenSecretManager = { vaultOpened = true },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("intel_hub_screen")
+      .performScrollToNode(hasTestTag("intel_secret_manager_card"))
+    composeTestRule.onNodeWithTag("intel_secret_manager_card").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("intel_open_secret_manager_button").performClick()
+    assertTrue(vaultOpened)
   }
 }

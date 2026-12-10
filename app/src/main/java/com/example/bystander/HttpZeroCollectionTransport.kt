@@ -256,21 +256,75 @@ class EphemeralPreviewZeroCollectionTransport : ZeroCollectionTransport {
 
 /**
  * Shared provider wiring the live HTTPS edge relay automatically when configured via
- * BuildConfig.VERISCOPE_ANONYMOUS_RELAY_URL, or the ephemeral in-memory preview transport otherwise.
+ * either the on-device Secret Manager runtime override or BuildConfig.VERISCOPE_ANONYMOUS_RELAY_URL,
+ * falling back cleanly to the ephemeral in-memory preview transport otherwise.
  */
 object AnonymousBystanderProvider {
   val previewTransport = EphemeralPreviewZeroCollectionTransport()
 
-  val activeTransport: ZeroCollectionTransport by lazy {
-    val configuredUrl = BuildConfig.VERISCOPE_ANONYMOUS_RELAY_URL.trim()
-    if (configuredUrl.startsWith("https://")) {
-      HttpZeroCollectionTransport(relayBaseUrl = configuredUrl)
+  @Volatile
+  private var runtimeRelayBaseUrl: String? = null
+
+  private fun resolveTransport(): ZeroCollectionTransport {
+    val runtimeUrl = runtimeRelayBaseUrl?.trim().orEmpty()
+    if (runtimeUrl.startsWith("https://")) {
+      return HttpZeroCollectionTransport(relayBaseUrl = runtimeUrl)
+    }
+    val buildUrl = BuildConfig.VERISCOPE_ANONYMOUS_RELAY_URL.trim()
+    if (buildUrl.startsWith("https://")) {
+      return HttpZeroCollectionTransport(relayBaseUrl = buildUrl)
+    }
+    return previewTransport
+  }
+
+  val activeTransport: ZeroCollectionTransport
+    get() = resolveTransport()
+
+  val isUsingLiveHttpsRelay: Boolean
+    get() = resolveTransport() is HttpZeroCollectionTransport
+
+  fun updateRuntimeRelayUrl(httpsUrl: String?) {
+    val cleaned = httpsUrl?.trim()
+    runtimeRelayBaseUrl = if (!cleaned.isNullOrBlank() && cleaned.startsWith("https://")) {
+      cleaned.trimEnd('/')
     } else {
-      previewTransport
+      null
+    }
+  }
+
+  private val dynamicTransport = object : ZeroCollectionTransport {
+    override val isLiveEdgeRelay: Boolean
+      get() = resolveTransport().isLiveEdgeRelay
+
+    override suspend fun dispatchAnonymousReport(
+      payload: ZeroCollectionBystanderPayload,
+      strippedHeaders: Map<String, String>,
+    ) {
+      resolveTransport().dispatchAnonymousReport(payload, strippedHeaders)
+    }
+
+    override suspend fun fetchTwoWayReplies(
+      receiptHashSha256: String,
+      strippedHeaders: Map<String, String>,
+    ): List<TwoWayAnonymousMessage> =
+      resolveTransport().fetchTwoWayReplies(receiptHashSha256, strippedHeaders)
+
+    override suspend fun sendTwoWayReply(
+      receiptHashSha256: String,
+      sanitizedMessage: String,
+      coarseTimestampEpochMs: Long,
+      strippedHeaders: Map<String, String>,
+    ) {
+      resolveTransport().sendTwoWayReply(
+        receiptHashSha256 = receiptHashSha256,
+        sanitizedMessage = sanitizedMessage,
+        coarseTimestampEpochMs = coarseTimestampEpochMs,
+        strippedHeaders = strippedHeaders,
+      )
     }
   }
 
   val gateway: AnonymousBystanderGateway by lazy {
-    AnonymousBystanderGateway(transport = activeTransport)
+    AnonymousBystanderGateway(transport = dynamicTransport)
   }
 }

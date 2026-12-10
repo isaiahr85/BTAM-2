@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EnhancedEncryption
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
@@ -581,6 +583,7 @@ fun IntelHubScreen(
   onFetchStac: () -> Unit,
   onIngestSocial: (String) -> Unit,
   onDispatchAdvisory: (String, String, String, Boolean) -> Unit,
+  onOpenSecretManager: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var caseNumber by remember { mutableStateOf("CASE-ORCH-01") }
@@ -801,10 +804,78 @@ fun IntelHubScreen(
               }
             }
           }
+          // On-Device Secret Manager Shortcut & Live Pre-Wired Credential Status
+          val vaultState = forensicState.secretVaultState
+          Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("intel_secret_manager_card"),
+          ) {
+            Column(
+              modifier = Modifier.padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.EnhancedEncryption,
+                    contentDescription = "On-device encrypted Secret Manager",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Text(
+                    text = "Secret Manager Vault",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                  )
+                }
+                OutlinedButton(
+                  onClick = onOpenSecretManager,
+                  modifier = Modifier.testTag("intel_open_secret_manager_button"),
+                ) {
+                  Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(15.dp))
+                  Spacer(Modifier.width(5.dp))
+                  Text("Manage Vault")
+                }
+              }
+              Text(
+                text = buildString {
+                  append("Webhook URL: ")
+                  append(if (vaultState.hasAdvisoryWebhookUrl) "Vault Linked" else "Manual")
+                  append(" · Bearer Token: ")
+                  append(if (vaultState.hasAdvisoryBearerToken) "Encrypted & Ready" else "Not Set")
+                  append(" · Relay: ")
+                  append(if (vaultState.hasAnonymousRelayUrl) "Custom HTTPS" else "Default")
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
+          }
+
           OutlinedTextField(
             value = webhookUrl,
             onValueChange = { webhookUrl = it },
-            label = { Text("Dispatch Webhook URL (Optional)") },
+            label = {
+              Text(
+                if (vaultState.hasAdvisoryWebhookUrl) {
+                  "Dispatch Webhook URL (Blank = Use Vault)"
+                } else {
+                  "Dispatch Webhook URL (Optional)"
+                },
+              )
+            },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
@@ -826,7 +897,13 @@ fun IntelHubScreen(
               )
             },
           ) {
-            Text("Run Advisory Dispatch")
+            Text(
+              if (vaultState.hasAdvisoryBearerToken) {
+                "Run Advisory Dispatch (Vault Auth)"
+              } else {
+                "Run Advisory Dispatch"
+              },
+            )
           }
           forensicState.dispatchResult?.let { res ->
             Text(res.detail, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
